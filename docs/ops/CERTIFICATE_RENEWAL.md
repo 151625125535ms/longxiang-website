@@ -51,3 +51,24 @@ systemctl is-active snap.certbot.renew.timer
 - 配置故障：只从本次备份恢复受影响站点配置及续期配置，`nginx -t` 成功后平滑重载；Cloudflare 恢复变更前记录的对应规则。
 - 不覆盖新签发的有效证书，不整目录恢复 letsencrypt，不删除其他任务文件。旧证书已经过期，恢复旧证书不能恢复访问。
 - 签发失败时保留可用的验证路径及备份，记录错误，避免连续申请触发签发限额；不得宣称网站已恢复。
+
+## 2026-09-17 恢复记录
+
+- 故障：旧源站证书于北京时间 2026-09-16 18:12:17 到期；续期验证此前被重定向并返回 404，过期后返回 526。
+- 备份：`/var/backups/longxiang-tls-20260917-ZDZuLX`，root 所有、权限 700，包含变更前 Nginx 和 Let’s Encrypt 配置与证书。
+- 已安装 `21a0a8b` 中的 Nginx 模板和部署钩子；用户在服务器终端完成安装，随后已核对文件内容及权限。
+- Cloudflare 的 `Canonical redirect to www HTTPS` 规则增加下列表达式中的验证路径例外，保留动态跳转目标、301 和查询字符串；用户关闭全站 Always Use HTTPS，普通网页继续由该规则跳转。
+
+```text
+(
+  http.host eq "lxenelectric.com"
+  or (http.host eq "www.lxenelectric.com" and not ssl)
+)
+and not starts_with(http.request.uri.path, "/.well-known/acme-challenge/")
+```
+
+- 两个域名的验证文件通过源站及公网 HTTP 请求均为 200，正文 SHA-256 一致；公网响应为 `Cache-Control: no-store`、`CF-Cache-Status: DYNAMIC`，临时验证文件已清理。
+- `certbot reconfigure`、正式续期、带 `--run-deploy-hooks` 的续期模拟均成功。续期配置已保存 webroot，两个域名均映射到 `/var/www/letsencrypt`；定时器为 enabled、active。
+- 新证书到期时间：2026-12-16 12:52:05 UTC（北京时间 20:52:05）。源站实际提供的证书与磁盘证书指纹一致，两个域名的证书链及主机名校验通过。
+- 验收：英文首页、阿语首页、公开健康接口均返回 200；HTTP 与裸域 HTTPS 的普通页面保持 301 到 www HTTPS，路径和查询参数保留；后端健康检查及 SQLite 可用性检查正常。
+- 本次未改业务数据、未重启应用进程。Certbot 可能将 `nginx -t` 正常写入 stderr 的成功提示标为 `Hook ran with error output`；本次钩子退出成功，服务保持 active。
