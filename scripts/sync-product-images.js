@@ -7,10 +7,10 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const { options, original, checkedFile, checksum, openReadonly } = require('./backup-longxiang');
-const { CARD_IMAGE_DIR, cardImagePublicPath } = require('../server/lib/productCardThumbnail');
 const { PROJECT_ROOT } = require('../server/lib/fileStore');
 
 function manifest(config) {
+    const { cardImagePublicPath } = require('../server/lib/productCardThumbnail');
     if (config.publicPrefix !== 'uploads') throw new Error('Unexpected public upload path');
     const db = openReadonly(config.db);
     const files = new Map();
@@ -30,7 +30,7 @@ function manifest(config) {
 }
 
 const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
-const isCard = name => name.startsWith(CARD_IMAGE_DIR + '/');
+const isCard = name => /^assets\/optimized\/product-cards\/[a-z0-9-]+\.webp$/.test(name);
 
 function destination(root, name) {
     if (typeof name !== 'string' || !/^(?:uploads|成品区|产品图片\(1\)|assets\/optimized\/product-cards)\/[^/\\:?#%\x00-\x1f]+\.(?:jpe?g|png|webp|avif|gif)$/i.test(name) ||
