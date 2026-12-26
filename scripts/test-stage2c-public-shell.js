@@ -30,7 +30,11 @@ assert(contactBlock && contactBlock.version > 0);
 assert(!/whatsapp/i.test(JSON.stringify(contactBlock)), 'contact block exposes WhatsApp configuration');
 
 const versionedProductScripts = versionHydrationScripts('<script src="../js/products-list.js?v=old"></script><script src="js/product-detail.js"></script><script src="js/education.js?v=old"></script>');
-assert(versionedProductScripts.includes('/js/products-list.js?v=20260715-locale-api'));
+assert(versionedProductScripts.includes('/js/products-list.js?v=20261226-catalog-search'));
+['products.html', 'ar/products.html', 'fr/products.html', 'ru/products.html'].forEach(function (file) {
+    const html = fs.readFileSync(path.join(root, file), 'utf8');
+    assert(html.includes('products-list.js?v=20261226-catalog-search'), file + ' has stale search code');
+});
 assert(versionedProductScripts.includes('/js/product-detail.js?v=20260715-locale-api'));
 assert(versionedProductScripts.includes('/js/education.js?v=20260715-locale-api'));
 

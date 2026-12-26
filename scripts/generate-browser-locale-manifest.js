@@ -7,8 +7,7 @@ const { PAGE_SHELLS, allLocaleEntries, localizedStaticFile } = require('./i18n-p
 
 const PROJECT_ROOT = path.resolve(__dirname, '..');
 const OUTPUT_PATH = path.join(PROJECT_ROOT, 'js', 'locale-manifest.js');
-const STAGE_A_ASSET_VERSION = '20260715-locale-api';
-const STAGE_A_SCRIPTS = new Set(['main', 'content-pages', 'education', 'products-list', 'product-detail', 'compare']);
+const { HYDRATION_ASSET_VERSION_OVERRIDES } = require('../server/lib/globalShellHtmlRenderer');
 
 function serializedManifest(manifest) {
     return '(function (root) {\n'
@@ -31,9 +30,10 @@ function updatePublicShells(config, hash, checkOnly) {
             if (!fs.existsSync(filePath)) return;
             const source = fs.readFileSync(filePath, 'utf8');
             const withoutOldTag = source.replace(/\s*<script\s+src=["']\/js\/locale-manifest\.js\?v=[^"']+["']><\/script>/i, '');
-            const withManifest = withoutOldTag.replace(/(\s*<script\s+src=["'](?:\.\.\/)?js\/main\.js\?v=[^"']+["']><\/script>)/i, '\n    ' + expectedTag + '$1');
+            const eol = source.includes('\r\n') ? '\r\n' : '\n';
+            const withManifest = withoutOldTag.replace(/(\s*<script\s+src=["'](?:\.\.\/)?js\/main\.js\?v=[^"']+["']><\/script>)/i, eol + '    ' + expectedTag + '$1');
             const output = withManifest.replace(/(\bjs\/([a-z-]+)\.js\?v=)[^"']+/g, function (match, prefix, name) {
-                return STAGE_A_SCRIPTS.has(name) ? prefix + STAGE_A_ASSET_VERSION : match;
+                return Object.hasOwn(HYDRATION_ASSET_VERSION_OVERRIDES, name) ? prefix + HYDRATION_ASSET_VERSION_OVERRIDES[name] : match;
             });
             if (output === source) {
                 if (source.indexOf(expectedTag) === -1) throw new Error('Unable to insert locale manifest before main.js in ' + relativePath);
@@ -53,7 +53,7 @@ function run(options) {
     const expected = serializedManifest(manifest);
     const config = registry.legacyConfig();
     const changedShells = updatePublicShells(config, manifest.hash, settings.check === true);
-    const existing = fs.existsSync(OUTPUT_PATH) ? fs.readFileSync(OUTPUT_PATH, 'utf8') : '';
+    const existing = fs.existsSync(OUTPUT_PATH) ? fs.readFileSync(OUTPUT_PATH, 'utf8').replace(/\r\n/g, '\n') : '';
     if (settings.check === true) {
         if (existing !== expected) throw new Error('js/locale-manifest.js is not synchronized with config/locales.json');
         if (changedShells.length) throw new Error('Locale manifest script tags are stale: ' + changedShells.join(', '));

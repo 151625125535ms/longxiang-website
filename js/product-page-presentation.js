@@ -109,12 +109,15 @@
         var child = parent.children.find(function (item) { return item.sub === sub; });
         return child ? localized(child, 'label', locale) : localized(parent, 'label', locale);
     }
+    function normalizeSearch(value) {
+        return value.toLowerCase().replace(/[\s\u2010-\u2015-]+/g, ' ').trim();
+    }
     function searchText(product, locale) {
         var parts = [product.id, product.name, localized(product, 'name', locale), product.shortDesc, localized(product, 'shortDesc', locale), product.description, localized(product, 'description', locale), product.categoryLabel, localized(product, 'categoryLabel', locale), product.group, product.subCategory];
         if (Array.isArray(product.capacities)) parts = parts.concat(product.capacities);
         if (Array.isArray(product.voltages)) parts = parts.concat(product.voltages);
         (product.specs || []).forEach(function (row) { parts = parts.concat(Array.isArray(row) ? row : [row]); });
-        return parts.join(' ').toLowerCase();
+        return normalizeSearch(parts.join(' '));
     }
     function catalogCard(product, locale) {
         var ui = UI[locale] || UI.en;
@@ -159,7 +162,7 @@
         var taxonomy = normalizeTaxonomy(options.taxonomy);
         if (!taxonomy.length) taxonomy = deriveTaxonomy(products);
         var filter = resolveFilter(queryState(options.query), products, taxonomy);
-        var keyword = filter.search.trim().toLowerCase();
+        var keyword = normalizeSearch(filter.search);
         var list = products.filter(function (product) { return product.group === filter.group && (!filter.sub || product.subCategory === filter.sub) && (!keyword || searchText(product, locale).indexOf(keyword) !== -1); });
         var pageCount = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
         filter.page = Math.min(filter.page, pageCount);

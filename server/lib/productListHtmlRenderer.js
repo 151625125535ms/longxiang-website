@@ -28,7 +28,7 @@ function setAttribute(tag, name, value) {
 
 function injectScripts(html, bootstrap) {
     if (!/product-presentation-i18n\.js/i.test(html)) {
-        const scripts = '<script src="/js/content-presentation-i18n.js?v=20260711"></script>\n    <script src="/js/content-page-presentation.js?v=20260711"></script>\n    <script src="/js/product-presentation-i18n.js?v=20260711"></script>\n    <script src="/js/product-page-presentation.js?v=20260711"></script>\n    ';
+        const scripts = '<script src="/js/content-presentation-i18n.js?v=20260711"></script>\n    <script src="/js/content-page-presentation.js?v=20260711"></script>\n    <script src="/js/product-presentation-i18n.js?v=20260711"></script>\n    <script src="/js/product-page-presentation.js?v=20261226-catalog-search"></script>\n    ';
         const pattern = /<script\b[^>]*src=(["'])[^"']*products-list\.js[^"']*\1[^>]*><\/script>/i;
         if (!pattern.test(html)) throw new Error('Missing products-list.js script marker');
         html = html.replace(pattern, scripts + '$&');

@@ -5,7 +5,7 @@ const HYDRATION_ASSET_VERSION_OVERRIDES = Object.freeze({
     main: '20260715-locale-api',
     'content-pages': '20260715-locale-api',
     education: '20260715-locale-api',
-    'products-list': '20260715-locale-api',
+    'products-list': '20261226-catalog-search',
     'product-detail': '20260715-locale-api',
     compare: '20260715-locale-api'
 });
@@ -116,4 +116,4 @@ function renderGlobalShellHtml(html, options) {
     return versionHydrationScripts(output);
 }
 
-module.exports = { renderGlobalShellHtml, versionHydrationScripts, localizedHref, escapeHtml, localized };
+module.exports = { renderGlobalShellHtml, versionHydrationScripts, localizedHref, escapeHtml, localized, HYDRATION_ASSET_VERSION_OVERRIDES };
