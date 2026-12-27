@@ -97,6 +97,7 @@ async function main() {
         INSERT INTO categories (id, type, parent_id, slug, name_en, name_ar, name_fr, name_ru, is_active, sort_order)
         VALUES (2, 'product', 1, 'stage-b-subcategory', 'Stage B subcategory', 'فئة فرعية ب', 'Sous-categorie B', 'Подкатегория B', 1, 1)
     `).run();
+    require('./lib/translation-admin-fixture')(db);
     db.close();
 
     const port = await availablePort();
@@ -125,7 +126,7 @@ async function main() {
         assert.strictEqual(localesResponse.status, 200, localesResponse.raw);
         const locales = data(localesResponse);
         assert.deepStrictEqual(locales.map(function (locale) { return locale.code; }), ['en', 'ar', 'fr', 'ru', 'pt']);
-        assert.strictEqual(locales.find(function (locale) { return locale.code === 'pt'; }).isPublic, false);
+        assert.strictEqual(locales.find(function (locale) { return locale.code === 'pt'; }).isPublic, true);
 
         const createdResponse = await request(port, 'POST', '/api/admin/products', {
             name_en: 'Stage B translation product',
@@ -218,18 +219,22 @@ async function main() {
         const ptPath = '/api/admin/translations/product/' + product.id + '/pt';
         const ptDraft = data(await request(port, 'PUT', ptPath, {
             version: 0,
-            values: { name: 'Produto interno planeado' },
-            specValues: [{ productSpecId: state.specs[0].id, label: 'Tensao', valueText: '10 kV' }]
+            values: { name: 'Produto publicado' },
+            specValues: [{ productSpecId: state.specs[0].id, label: 'Tensão', valueText: '10 kV' }]
         }, token));
-        assert.strictEqual(ptDraft.locale.isPublic, false);
+        assert.strictEqual(ptDraft.locale.isPublic, true);
+        assert.strictEqual(ptDraft.published.values.name, product.name_en);
+        const ptBeforePublish = await request(port, 'GET', '/api/products?locale=pt');
+        assert.strictEqual(ptBeforePublish.status, 200);
+        assert(!ptBeforePublish.raw.includes('Produto publicado'));
         const ptPublished = data(await request(port, 'POST', ptPath + '/publish', {
             draftVersion: ptDraft.draft.version,
-            publishedRevisionId: null
+            publishedRevisionId: ptDraft.published.id
         }, token));
-        assert.strictEqual(ptPublished.published.values.name, 'Produto interno planeado');
+        assert.strictEqual(ptPublished.published.values.name, 'Produto publicado');
         const publicPt = await request(port, 'GET', '/api/products?locale=pt');
-        assert.strictEqual(publicPt.status, 404, publicPt.raw);
-        assert.strictEqual(publicPt.body.error.code, 'LOCALE_NOT_AVAILABLE');
+        assert.strictEqual(publicPt.status, 200, publicPt.raw);
+        assert.strictEqual(publicPt.body.data[0].name, 'Produto publicado');
 
         const auditDb = new Database(dbPath, { readonly: true });
         const actions = auditDb.prepare(`

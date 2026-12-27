@@ -1731,7 +1731,7 @@
         }
         if (proof) {
             proof.innerHTML = (body.proof || []).map(function (item) {
-                return '<span><strong>' + escapeHtml(item.value || '') + '</strong> ' + escapeHtml(localized(item, 'label')) + '</span>';
+                return '<span><strong>' + escapeHtml(localizedText(item.value)) + '</strong> ' + escapeHtml(localized(item, 'label')) + '</span>';
             }).join('');
         }
     }

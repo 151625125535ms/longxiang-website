@@ -119,14 +119,14 @@ function testAdminAndCacheContracts() {
     assert.match(adminHtml, /id="field-seo-title-ar"[^>]*dir="rtl"[^>]*lang="ar"/);
     assert.match(adminJs, /function\s+activateProductLanguageTab\s*\(/);
 
-    const expectedVersion = '20261227-pt-prep';
+    const expectedVersion = '20261227-pt-live';
     ['product-detail.html', 'ar/product-detail.html', 'fr/product-detail.html', 'ru/product-detail.html'].forEach(function (relativePath) {
         const source = fs.readFileSync(path.join(ROOT, relativePath), 'utf8');
         assert.ok(source.includes('product-detail.js?v=' + expectedVersion), relativePath + ' cache version mismatch');
     });
     const ptSource = fs.readFileSync(path.join(ROOT, 'pt', 'product-detail.html'), 'utf8');
     assert.ok(ptSource.includes('product-detail.js?v=' + expectedVersion), 'pt shell must match the current product detail version');
-    assert.match(ptSource, /name="robots" content="noindex/);
+    assert.doesNotMatch(ptSource, /name="robots" content="noindex/);
     assert.doesNotMatch(ptSource, /hreflang="pt"/);
 }
 

@@ -7,7 +7,7 @@ const path = require('node:path');
 const Database = require('better-sqlite3');
 const { chromium } = require('@playwright/test');
 const { PAGE_SHELLS } = require('./i18n-page-model');
-const { loadLocaleRegistry } = require('../server/lib/localeRegistry');
+const { loadLocaleRegistry, createLocaleRegistry } = require('../server/lib/localeRegistry');
 const { createTranslationWriter } = require('../server/lib/translationWriter');
 const { createContentBlock } = require('../server/lib/contentBlockLifecycle');
 const { renderProductListHtml } = require('../server/lib/productListHtmlRenderer');
@@ -23,15 +23,24 @@ const registry = loadLocaleRegistry();
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 const pt = registry.get('pt');
 
+function editingRegistry() {
+    const preview = registry.legacyConfig();
+    preview.supportedLocales = preview.supportedLocales.filter(code => code !== 'pt');
+    preview.plannedLocales.pt = { ...preview.locales.pt, workflowState: 'editing', includeInSitemap: false };
+    delete preview.locales.pt;
+    return createLocaleRegistry(preview);
+}
+
 function verifyBoundaries() {
-    assert.equal(pt.state, 'editing');
+    assert.equal(pt.state, 'supported');
     assert.equal(pt.isEditable, true);
-    assert.equal(pt.isPublic, false);
-    assert.equal(pt.isSelectable, false);
-    assert.equal(pt.includeInSitemap, false);
-    assert.deepEqual(registry.publicEntries.map(entry => entry.code), ['en', 'ar', 'fr', 'ru']);
-    assert(!publicFileRoutes('products.html').includes('/pt/products.html'));
-    const planned = plannedPathMatcher();
+    assert.equal(pt.isPublic, true);
+    assert.equal(pt.isSelectable, true);
+    assert.equal(pt.includeInSitemap, true);
+    assert.deepEqual(registry.publicEntries.map(entry => entry.code), ['en', 'ar', 'fr', 'ru', 'pt']);
+    assert(publicFileRoutes('products.html').includes('/pt/products.html'));
+    assert(!plannedPathMatcher()('/pt/products.html'));
+    const planned = plannedPathMatcher(editingRegistry());
     for (const route of ['/pt', '/pt/', '/PT/about.html', '/%70t/index.html', '//pt//contact.html', '/pt/products/item']) {
         assert(planned(route), route);
     }
@@ -39,14 +48,16 @@ function verifyBoundaries() {
     for (const { file } of PAGE_SHELLS) {
         const html = read('pt/' + file);
         assert.match(html, /<html lang="pt" dir="ltr">/);
-        assert.match(html, /name="robots" content="noindex/);
+        assert.equal(/name="robots" content="noindex/.test(html), file === '404.html');
         assert(html.includes('/js/i18n/pt.js?'));
         assert.match(html, /<title>[^<]+<\/title>/);
-        assert(!/hreflang=|Loading |Search products|Back to top/.test(html), file);
+        assert(!/Loading |Search products|Back to top/.test(html), file);
         assert(html.includes('/js/locale-manifest.js?v=' + registry.hash));
-        for (const entry of registry.publicEntries) {
-            const live = read(path.join(entry.code === 'en' ? '' : entry.code, file));
-            assert.doesNotMatch(live, /hreflang="pt"|href="\/pt\/|js\/i18n\/pt\.js/);
+        if (['index.html', 'products.html'].includes(file)) {
+            for (const entry of registry.publicEntries) {
+                const live = read(path.join(entry.code === 'en' ? '' : entry.code, file));
+                assert(live.includes('hreflang="pt" href="https://www.lxenelectric.com/pt/'));
+            }
         }
     }
 }
@@ -61,6 +72,7 @@ function verifyWriter() {
         db.exec("INSERT INTO products(id, category_id, legacy_id, slug, name_en, status, version) VALUES (1, 2, 'p1', 'p1', 'Example', 'published', 1)");
         db.exec("INSERT INTO product_specs(id, product_id, spec_key, spec_value, spec_code) VALUES (1, 1, 'Model', 'A1', 'model')");
         db.exec("INSERT INTO certifications(id,name_en) VALUES (1,'Example')");
+        const registry = editingRegistry();
         const writer = createTranslationWriter({ db, registry });
         for (const entityType of ['product', 'category', 'certification']) {
             const request = { entityType, entityId: 1, locale: 'pt' };
@@ -78,7 +90,7 @@ function verifyWriter() {
             if (entityType === 'product') assert.equal(state.published.specValues[0].label, 'Modelo');
             assert.equal(state.locale.isPublic, false);
         }
-        const block = createContentBlock({ db, seed: {
+        const block = createContentBlock({ db, registry, seed: {
             slug: 'home', title_en: 'Home',
             body_json: { hero: { title: 'Welcome', href: 'products.html' }, cards: [{ title: 'Card A' }, { title: 'Card B' }] }
         } });
@@ -105,6 +117,8 @@ function verifyWriter() {
         assert(!JSON.stringify(listed).includes('Exemplo'));
         const revision = createPublicTranslationReadAdapter({ db, registry, source: 'revision' });
         assert.throws(() => revision.readLocalizedContentBlock('home', 'pt'), { code: 'LOCALE_NOT_PUBLIC' });
+        const live = createPublicTranslationReadAdapter({ db, registry: loadLocaleRegistry(), source: 'legacy' });
+        assert.equal(live.readLocalizedContentBlock('home', 'pt').body.hero.title, 'Boas-vindas');
     } finally {
         db.close();
     }
@@ -136,11 +150,6 @@ function preview(file) {
 }
 
 async function verifyPreview() {
-    const manifest = registry.browserManifest();
-    // 仅在测试浏览器内模拟已加载葡语，实际配置及开发服务器不变。
-    manifest.locales.pt = manifest.plannedLocales.pt;
-    manifest.supportedLocales.push('pt');
-    manifest.plannedLocales = {};
     const html = new Map(PAGE_SHELLS.map(({ file }) => ['/pt/' + file, preview(file)]));
     const browser = await chromium.launch(fs.existsSync(chromium.executablePath()) ? {} : { channel: 'chrome' });
     try {
@@ -152,9 +161,6 @@ async function verifyPreview() {
             const { origin, pathname, searchParams } = new URL(route.request().url());
             if (origin !== 'https://preview.test') return route.fulfill({ body: '' });
             if (html.has(pathname)) return route.fulfill({ contentType: 'text/html', body: html.get(pathname) });
-            if (pathname === '/js/locale-manifest.js') return route.fulfill({
-                contentType: 'application/javascript', body: 'window.LONGXIANG_LOCALE_MANIFEST=' + JSON.stringify(manifest)
-            });
             if (/^\/js\/(?:i18n\/)?[\w-]+\.js$/.test(pathname) || pathname === '/css/styles.css') {
                 return route.fulfill({ path: path.join(root, pathname) });
             }
@@ -175,7 +181,7 @@ async function verifyPreview() {
                 if (await reject.isVisible()) await reject.click();
                 const message = file + ' / ' + width;
                 assert.equal(await page.evaluate(() => window.LongxiangI18n.currentLocale()), 'pt', message);
-                assert.match(await page.locator('meta[name="robots"]').getAttribute('content'), /noindex/);
+                assert.equal(await page.locator('meta[name="robots"][content*="noindex"]').count(), file === '404.html' ? 1 : 0);
                 assert.equal(await page.locator('[data-content-fallback="static"]').count(), 0, message);
                 assert((await page.locator('h1').first().innerText()).trim(), message);
                 assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), message);
@@ -215,7 +221,7 @@ async function verifyPreview() {
 
 verifyBoundaries();
 verifyWriter();
-verifyPreview().then(() => console.log('葡萄牙语预留检查通过：后台版本、公开隔离、桌面和移动端预览。')).catch(error => {
+verifyPreview().then(() => console.log('葡萄牙语检查通过：公开路由、预留隔离、后台修订、桌面及移动端。')).catch(error => {
     console.error(error);
     process.exitCode = 1;
 });

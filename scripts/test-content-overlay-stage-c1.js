@@ -28,10 +28,6 @@ const {
     stripTranslationMetadata
 } = require('../server/lib/contentTranslationOverlay');
 const {
-    readLocalizedProducts,
-    readLocalizedProduct,
-    readLocalizedProductCategories,
-    readLocalizedCertifications,
     readRevisionLocalizedProducts,
     readRevisionLocalizedProduct,
     readRevisionLocalizedProductCategories,
@@ -87,14 +83,15 @@ function legacyContentSnapshot(db, registry) {
 }
 
 function localizedCatalogSnapshot(db, registry) {
+    const reader = createPublicTranslationReadAdapter({ db, registry, source: 'legacy' });
     return registry.publicEntries.reduce(function (result, entry) {
-        const products = readLocalizedProducts(entry.code, db);
+        const products = reader.readLocalizedProducts(entry.code);
         const detailId = products[0] && (products[0].slug || products[0].id);
         result[entry.code] = {
             products,
-            product: detailId ? readLocalizedProduct(detailId, entry.code, db) : null,
-            categories: readLocalizedProductCategories(entry.code, db),
-            certifications: readLocalizedCertifications(entry.code, db)
+            product: detailId ? reader.readLocalizedProduct(detailId, entry.code) : null,
+            categories: reader.readLocalizedProductCategories(entry.code),
+            certifications: reader.readLocalizedCertifications(entry.code)
         };
         return result;
     }, {});

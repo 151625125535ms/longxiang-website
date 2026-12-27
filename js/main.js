@@ -993,12 +993,17 @@
     }
 
     function supportsLocalizedPage(pageName, localeCode) {
+        // 错误页仍可选择语言，切换后由 languageUrl 回到对应首页。
+        if (document.querySelector('[data-content-page="not-found"]')) return true;
         if (pageName === 'product-detail.html') return true;
         return window.LongxiangI18n.runtimePageExists(pageNameToBasePath(pageName), localeCode);
     }
 
     function languageUrl(lang) {
         var targetLocale = window.LongxiangI18n.normalizeLocale(lang);
+        if (document.querySelector('[data-content-page="not-found"]')) {
+            return window.LongxiangI18n.localeEntry(targetLocale).homePath;
+        }
         var productId = window.LongxiangI18n.productIdentifierFromLocalizedPath(window.location.pathname);
         if (productId) {
             return window.LongxiangI18n.localizedProductPath(productId, targetLocale) + window.location.search + window.location.hash;
@@ -1061,9 +1066,16 @@
 
     function applyLanguagePreference() {
         if (new URLSearchParams(window.location.search).has('visualPreview')) return false;
+        // 明确指定语言的链接优先于之前的偏好，错误页仅在手动选择时才跳转。
+        if (locale !== window.LongxiangI18n.config.defaultLocale ||
+            document.querySelector('[data-content-page="not-found"]')) return false;
         var pageName = currentPageName();
-
-        var stored = localStorage.getItem('site_lang');
+        var stored;
+        try {
+            stored = localStorage.getItem('site_lang');
+        } catch (err) {
+            return false;
+        }
         var preferred = stored || (/^ar/i.test(navigator.language || '') ? 'ar' : '');
         if (!preferred) return false;
         preferred = window.LongxiangI18n.normalizeLocale(preferred);
@@ -1092,7 +1104,11 @@
         }).join('');
         select.value = locale;
         select.addEventListener('change', function () {
-            localStorage.setItem('site_lang', select.value);
+            try {
+                localStorage.setItem('site_lang', select.value);
+            } catch (err) {
+                // 禁用存储时仍允许本次导航。
+            }
             window.location.href = languageUrl(select.value);
         });
 

@@ -65,7 +65,7 @@ function sitemapXml() {
     const staticPaths = [
         '/', '/about.html', '/products.html', '/solutions.html', '/education.html', '/certifications.html', '/compare.html', '/contact.html'
     ];
-    const prefixes = ['', '/ar', '/fr', '/ru'];
+    const prefixes = ['', '/ar', '/fr', '/ru', '/pt'];
     const urls = [];
     prefixes.forEach(function (prefix) {
         staticPaths.forEach(function (pathname) {
@@ -75,7 +75,7 @@ function sitemapXml() {
             urls.push('https://www.lxenelectric.com' + prefix + '/products/' + product.slug);
         });
     });
-    assert.strictEqual(urls.length, 184);
+    assert.strictEqual(urls.length, prefixes.length * (staticPaths.length + products().length));
     return '<?xml version="1.0" encoding="UTF-8"?><urlset>' + urls.map(function (url) {
         return '<url><loc>' + url + '</loc></url>';
     }).join('') + '</urlset>';
@@ -334,11 +334,11 @@ async function main() {
         });
 
         const report = verifyPublicSnapshot(captured.out);
-        assert.strictEqual(report.sitemapUrlCount, 184);
+        assert.strictEqual(report.sitemapUrlCount, (8 + products().length) * report.supportedLocales.length);
         assert.strictEqual(report.productCount, 38);
         assert.strictEqual(report.sensitiveFindingCount, 0);
-        assert.deepStrictEqual(report.supportedLocales, ['en', 'ar', 'fr', 'ru']);
-        assert.strictEqual(report.plannedLocales.pt.includeInSitemap, false);
+        assert.deepStrictEqual(report.supportedLocales, ['en', 'ar', 'fr', 'ru', 'pt']);
+        assert.deepStrictEqual(report.plannedLocales, {});
 
         const manifest = JSON.parse(fs.readFileSync(path.join(captured.out, 'manifest.json'), 'utf8'));
         assert.strictEqual(Object.keys(manifest.files).length, 10);
@@ -436,12 +436,12 @@ async function main() {
         const wrongSitemap = cloneDirectory(captured.out, 'wrong-sitemap');
         const shortSitemap = fs.readFileSync(path.join(wrongSitemap, 'sitemap.xml'), 'utf8').replace(/<url><loc>[^<]+<\/loc><\/url>(?=<\/urlset>)/, '');
         writeHashedFile(wrongSitemap, 'sitemap.xml', shortSitemap, true);
-        assert.throws(function () { verifyPublicSnapshot(wrongSitemap); }, /184|sitemap/i);
+        assert.throws(function () { verifyPublicSnapshot(wrongSitemap); }, /sitemap/i);
 
         const ptSitemap = cloneDirectory(captured.out, 'pt-sitemap');
         const ptXml = fs.readFileSync(path.join(ptSitemap, 'sitemap.xml'), 'utf8').replace('https://www.lxenelectric.com/', 'https://www.lxenelectric.com/pt/index.html');
         writeHashedFile(ptSitemap, 'sitemap.xml', ptXml, true);
-        assert.throws(function () { verifyPublicSnapshot(ptSitemap); }, /pt locale|planned pt/i);
+        assert.throws(function () { verifyPublicSnapshot(ptSitemap); }, /unexpected.*sitemap/i);
 
         const extraFile = cloneDirectory(captured.out, 'extra-file');
         fs.writeFileSync(path.join(extraFile, 'unexpected.json'), '{}');
@@ -479,8 +479,8 @@ async function main() {
 
         const snapshotSource = createSnapshotPublicSiteDataSource(captured.out);
         const runtimeDb = createRuntimeFixtureDb();
-        const runtimeSource = createRuntimePublicSiteDataSource({ db: runtimeDb });
         try {
+            const runtimeSource = createRuntimePublicSiteDataSource({ db: runtimeDb, env: { PUBLIC_TRANSLATION_READ_SOURCE: 'legacy' } });
             assertDataSourceContract(snapshotSource);
             assertDataSourceContract(runtimeSource);
             assert.strictEqual(snapshotSource.readContentBlock('home').version, 46);

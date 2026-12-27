@@ -340,6 +340,13 @@
 
     function exactLocalizedProductValue(product, field, localeCode) {
         if (!product || !field) return '';
+        // 带 locale 的详情接口将译文放在基础字段中，回退值不作为本语言的 SEO 文案。
+        var meta = product.localization;
+        if (meta && meta.requestedLocale === localeCode) {
+            var info = meta.fields && meta.fields[field];
+            if (info && info.fallbackApplied) return '';
+            return typeof product[field] === 'string' ? product[field].trim() : '';
+        }
         var key = localeProductFieldName(field, localeCode);
         if (!key) key = field;
         return typeof product[key] === 'string' ? product[key].trim() : '';

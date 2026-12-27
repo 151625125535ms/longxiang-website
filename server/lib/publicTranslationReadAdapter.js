@@ -361,9 +361,11 @@ function createPublicTranslationReadAdapter(options) {
     const registry = options.registry || loadLocaleRegistry();
     const source = resolvePublicTranslationReadSource(options.source);
     const readiness = source === 'revision' ? revisionReadiness(db, registry) : null;
-    const publicationPolicy = source === 'revision'
-        ? createRevisionLocalePublicationPolicy({ db, registry })
-        : null;
+    const publicationPolicy = createRevisionLocalePublicationPolicy({ db, registry });
+    // 没有旧表字段的正式语言只能读取已发布修订；不能把草稿或其他语种冒充译文。
+    function usesRevisions(code) {
+        return source === 'revision' || !Object.hasOwn(LOCALE_SUFFIX, code);
+    }
     const localeCodes = registry.entries.map(function (entry) { return entry.code; });
     function publicLocale(localeValue) {
         const entry = registry.get(localeValue);
@@ -403,14 +405,14 @@ function createPublicTranslationReadAdapter(options) {
         readPresentationProducts: function (locale) {
             const code = publicLocale(locale);
             assertSourceReady();
-            return source === 'revision'
+            return usesRevisions(code)
                 ? readRevisionPresentationProducts(code, db, registry)
                 : readPublicProducts(db);
         },
         readPresentationProduct: function (identifier, locale) {
             const code = publicLocale(locale);
             assertSourceReady();
-            if (source !== 'revision') return readPublicProduct(identifier, db);
+            if (!usesRevisions(code)) return readPublicProduct(identifier, db);
             const product = readRevisionPresentationProduct(identifier, code, db, registry);
             if (!product) return null;
             const entityId = findPublishedProductEntityId(db, identifier);
@@ -426,35 +428,35 @@ function createPublicTranslationReadAdapter(options) {
         readPresentationProductCategories: function (locale) {
             const code = publicLocale(locale);
             assertSourceReady();
-            return source === 'revision'
+            return usesRevisions(code)
                 ? readRevisionLocalizedProductCategories(code, db, registry)
                 : readPublicProductCategories(db);
         },
         readLocalizedProducts: function (locale) {
             const code = publicLocale(locale);
             assertSourceReady();
-            return source === 'revision'
+            return usesRevisions(code)
                 ? readRevisionLocalizedProducts(code, db, registry)
                 : readLocalizedProducts(code, db);
         },
         readLocalizedProduct: function (identifier, locale) {
             const code = publicLocale(locale);
             assertSourceReady();
-            return source === 'revision'
+            return usesRevisions(code)
                 ? readRevisionLocalizedProduct(identifier, code, db, registry)
                 : readLocalizedProduct(identifier, code, db);
         },
         readLocalizedProductCategories: function (locale) {
             const code = publicLocale(locale);
             assertSourceReady();
-            return source === 'revision'
+            return usesRevisions(code)
                 ? readRevisionLocalizedProductCategories(code, db, registry)
                 : readLocalizedProductCategories(code, db);
         },
         readLocalizedCertifications: function (locale) {
             const code = publicLocale(locale);
             assertSourceReady();
-            return source === 'revision'
+            return usesRevisions(code)
                 ? readRevisionLocalizedCertifications(code, db, registry)
                 : readLocalizedCertifications(code, db);
         },
@@ -464,13 +466,13 @@ function createPublicTranslationReadAdapter(options) {
         readPresentationContentBlock: function (slug, locale) {
             const code = publicLocale(locale);
             assertSourceReady();
-            if (source === 'revision') return readRevisionPresentationContentBlock(slug, code, db, registry);
+            if (usesRevisions(code)) return readRevisionPresentationContentBlock(slug, code, db, registry);
             return readPublicContentBlock(slug, db);
         },
         readLocalizedContentBlock: function (slug, locale) {
             const code = publicLocale(locale);
             assertSourceReady();
-            if (source === 'revision') return readRevisionLocalizedContentBlock(slug, code, db, registry);
+            if (usesRevisions(code)) return readRevisionLocalizedContentBlock(slug, code, db, registry);
             return compactLocalizedContentBlock(readPublicContentBlock(slug, db), code, localeCodes);
         }
     });

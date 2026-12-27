@@ -32,19 +32,7 @@ const sitemapAlternateLanguages = sitemapLocales.map((locale) => locale.hreflang
 const staticPages = staticPagesForSitemap(localeConfig);
 const htmlPages = htmlPagesForVerification(localeConfig);
 const sitemapCountModel = expectedSitemapUrlCount({ localeConfig });
-const expectedPlannedLocales = {
-    pt: {
-        label: 'Portuguese',
-        nativeLabel: 'Portugu\u00eas',
-        htmlLang: 'pt',
-        hreflang: 'pt',
-        dir: 'ltr',
-        pathPrefix: '/pt',
-        homePath: '/pt/index.html',
-        fallbackLocale: 'en',
-        includeInSitemap: false
-    }
-};
+const expectedPlannedLocales = {};
 const localizedStaticShellExpectations = {
     fr: {
         'index.html': {
@@ -280,7 +268,9 @@ function verifyPlannedLocaleConfig(frontendConfig) {
     const configuredCodes = configuredPlannedLocaleCodes().sort();
     const expectedCodes = plannedLocaleCodes().sort();
 
-    assertArrayEqual(configuredCodes, expectedCodes, 'config/locales.json plannedLocales must only contain pt.');
+    assertArrayEqual(configuredCodes, expectedCodes, 'config/locales.json 预留语言清单不匹配。');
+    assertArrayEqual(localeConfig.supportedLocales, ['en', 'ar', 'fr', 'ru', 'pt'], '正式语言清单不匹配。');
+    assert(sitemapAlternateLanguages.includes('pt'), '葡萄牙语必须进入站点地图和 hreflang。');
 
     plannedLocaleCodes().forEach((code) => {
         const expected = expectedPlannedLocales[code];

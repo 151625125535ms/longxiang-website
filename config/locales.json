@@ -1,20 +1,7 @@
 {
   "defaultLocale": "en",
-  "supportedLocales": ["en", "ar", "fr", "ru"],
-  "plannedLocales": {
-    "pt": {
-      "workflowState": "editing",
-      "label": "Portuguese",
-      "nativeLabel": "Portugu\u00eas",
-      "htmlLang": "pt",
-      "hreflang": "pt",
-      "dir": "ltr",
-      "pathPrefix": "/pt",
-      "homePath": "/pt/index.html",
-      "fallbackLocale": "en",
-      "includeInSitemap": false
-    }
-  },
+  "supportedLocales": ["en", "ar", "fr", "ru", "pt"],
+  "plannedLocales": {},
   "locales": {
     "en": {
       "label": "English",
@@ -57,6 +44,17 @@
       "dir": "ltr",
       "pathPrefix": "/ru",
       "homePath": "/ru/",
+      "fallbackLocale": "en",
+      "includeInSitemap": true
+    },
+    "pt": {
+      "label": "Portuguese",
+      "nativeLabel": "Portugu\u00eas",
+      "htmlLang": "pt",
+      "hreflang": "pt",
+      "dir": "ltr",
+      "pathPrefix": "/pt",
+      "homePath": "/pt/",
       "fallbackLocale": "en",
       "includeInSitemap": true
     }

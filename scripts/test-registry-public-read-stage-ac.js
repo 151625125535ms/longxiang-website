@@ -280,7 +280,7 @@ function assertRevisionSitemap(db, registry) {
     const expectedUrls = staticPagesForSitemap(config).length
         + Number(productCount) * sitemapLocaleEntries(config).length;
     assert.strictEqual((xml.match(/<url>/g) || []).length, expectedUrls);
-    assert(!xml.includes('/pt/'));
+    assert(xml.includes('/pt/') && xml.includes('hreflang="pt"'));
     assert(xml.includes('hreflang="ar"'));
     assert(xml.includes('hreflang="fr"'));
     assert(xml.includes('hreflang="ru"'));
@@ -377,8 +377,8 @@ async function assertRevisionHttpService(dbPath, identifier, expectedFingerprint
         assert(Array.isArray(legacyProducts));
         assert.strictEqual(legacyResponse.headers.get('cache-control'), 'no-store');
 
-        const paths = { en: '', ar: '/ar', fr: '/fr', ru: '/ru' };
-        for (const locale of ['en', 'ar', 'fr', 'ru']) {
+        const paths = { en: '', ar: '/ar', fr: '/fr', ru: '/ru', pt: '/pt' };
+        for (const locale of ['en', 'ar', 'fr', 'ru', 'pt']) {
             const localizedResponse = await fetch(origin + '/api/products?locale=' + locale, {
                 headers: { Origin: 'https://www.lxenelectric.com' }
             });
@@ -419,10 +419,9 @@ async function assertRevisionHttpService(dbPath, identifier, expectedFingerprint
             assert(!detailHtml.includes('undefined'));
         }
 
-        const plannedResponse = await fetch(origin + '/api/products?locale=pt');
-        const planned = await plannedResponse.json();
-        assert.strictEqual(plannedResponse.status, 404);
-        assert.strictEqual(planned.error.code, 'LOCALE_NOT_AVAILABLE');
+        const ptResponse = await fetch(origin + '/pt/');
+        assert.strictEqual(ptResponse.status, 200);
+        assert.match(await ptResponse.text(), /lang="pt"/);
     } finally {
         await stopChild(child);
     }

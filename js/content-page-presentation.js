@@ -406,7 +406,7 @@
                 return buttonHtml(action, action.className || 'hero-hex-btn', ctx);
             }).join('');
             result.proofHtml = (body.proof || []).map(function (item) {
-                return '<span><strong>' + escapeHtml(item.value || '') + '</strong> ' + escapeHtml(ctx.localized(item, 'label')) + '</span>';
+                return '<span><strong>' + escapeHtml(fallbackText(item.value, ctx.locale)) + '</strong> ' + escapeHtml(ctx.localized(item, 'label')) + '</span>';
             }).join('');
         } else if (slug === 'about-us' || slug === 'solutions') {
             result.actionsHtml = (hero.actions || []).map(function (action, index) {

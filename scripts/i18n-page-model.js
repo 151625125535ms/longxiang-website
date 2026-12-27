@@ -187,6 +187,24 @@ function htmlPagesForVerification(config) {
     return pages;
 }
 
+// 公网审计按目标站点的已发布目录计算，不能依赖运行脚本的电脑上有同一份数据库。
+async function publicSitemapInventory(baseUrl) {
+    const config = loadLocaleConfig();
+    const locales = sitemapLocaleEntries(config);
+    const response = await fetch(new URL('/api/products', baseUrl), { signal: AbortSignal.timeout(20000) });
+    if (!response.ok) throw new Error('产品目录返回 HTTP ' + response.status);
+    const products = await response.json();
+    if (!Array.isArray(products) || !products.length) throw new Error('公开产品目录为空或格式错误');
+    const productPaths = new Set();
+    for (const product of products) {
+        const id = product.slug || product.id;
+        if (!id) throw new Error('公开产品缺少标识');
+        for (const locale of locales) productPaths.add(localizedProductPath(encodeURIComponent(id), locale));
+    }
+    if (productPaths.size !== products.length * locales.length) throw new Error('产品路径重复');
+    return { products, productPaths, expectedCount: staticPagesForSitemap(config).length + productPaths.size };
+}
+
 function alternatePathMap(config, basePath) {
     const defaultLocale = localeEntry(config, config.defaultLocale);
     const alternates = sitemapLocaleEntries(config).reduce(function (acc, locale) {
@@ -199,6 +217,7 @@ function alternatePathMap(config, basePath) {
 
 module.exports = {
     BASE_STATIC_PAGES,
+    publicSitemapInventory,
     PAGE_SHELLS,
     PRODUCT_DETAIL_SHELL,
     NOT_FOUND_SHELL,

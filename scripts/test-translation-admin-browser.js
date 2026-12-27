@@ -87,6 +87,7 @@ async function main() {
         VALUES
             (1, 'browser-product', 'browser-product', 'published', 2, 'Browser product', 'منتج المتصفح', 'Produit navigateur', 'Продукт браузера', 1, 1, 1)
     `).run();
+    require('./lib/translation-admin-fixture')(db);
     db.close();
 
     const port = await availablePort();
@@ -179,23 +180,27 @@ async function main() {
 
         page.once('dialog', function (dialog) { dialog.accept(); });
         await page.locator('[data-translation-locale="pt"]').click();
-        await page.locator('.translation-planned-notice').waitFor();
-        assert.ok((await page.locator('.translation-planned-notice').textContent()).includes('不会进入前台'));
-        assert.strictEqual(await page.locator('[data-translation-locale="pt"] .translation-locale-state').textContent(), '计划中');
-        assert.strictEqual(await nameField.inputValue(), '');
+        await page.waitForFunction(() => document.getElementById('translation-field-name')?.value === 'Browser product');
+        assert.strictEqual(await page.locator('.translation-planned-notice').count(), 0);
+        assert.strictEqual(await page.locator('[data-translation-locale="pt"] .translation-locale-state').count(), 0);
         await nameField.fill('Produto de demonstração');
         await page.locator('#translation-field-seo_title').fill('Título de demonstração');
         await page.locator('#translation-save-draft').click();
         await page.locator('#translation-version-status').getByText('有未发布草稿').waitFor();
         await page.reload();
         await page.locator('[data-translation-locale="pt"]').click();
-        await page.locator('.translation-planned-notice').waitFor();
+        await page.waitForFunction(() => document.getElementById('translation-field-name')?.value === 'Produto de demonstração');
+        const beforePublish = await page.request.get(origin + '/api/products?locale=pt');
+        assert.strictEqual(beforePublish.status(), 200);
+        assert.strictEqual((await beforePublish.json()).data[0].name, 'Browser product');
         assert.strictEqual(await nameField.inputValue(), 'Produto de demonstração');
         assert.strictEqual(await page.locator('#translation-field-seo_title').inputValue(), 'Título de demonstração');
         await page.locator('#translation-publish-draft').click();
         await confirmDialog(page);
         await page.locator('#translation-version-status').getByText('已发布').waitFor();
-        assert.strictEqual((await page.request.get(origin + '/api/products?locale=pt')).status(), 404);
+        const published = await page.request.get(origin + '/api/products?locale=pt');
+        assert.strictEqual(published.status(), 200);
+        assert.strictEqual((await published.json()).data[0].name, 'Produto de demonstração');
         const en = await page.request.get(origin + '/api/products?locale=en');
         assert.strictEqual(en.status(), 200);
         assert.ok(!(await en.text()).includes('Produto de demonstração'));

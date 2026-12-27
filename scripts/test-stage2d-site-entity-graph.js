@@ -140,7 +140,7 @@ function runProductListReferenceContract() {
 
 function runAllStaticPageReferenceContracts() {
     const routes = staticSeoRouteDefinitions();
-    assert.strictEqual(routes.length, 28);
+    assert.strictEqual(routes.length, 7 * 5);
     routes.forEach(function (route) {
         const source = fs.readFileSync(route.filePath, 'utf8');
         const rendered = renderStaticPageSeoHtml(source, route, ORIGIN);
@@ -171,13 +171,15 @@ function runAllProductListReferenceContracts() {
         { locale: 'en', file: 'products.html', canonical: ORIGIN + '/products.html' },
         { locale: 'ar', file: 'ar/products.html', canonical: ORIGIN + '/ar/products.html' },
         { locale: 'fr', file: 'fr/products.html', canonical: ORIGIN + '/fr/products.html' },
-        { locale: 'ru', file: 'ru/products.html', canonical: ORIGIN + '/ru/products.html' }
+        { locale: 'ru', file: 'ru/products.html', canonical: ORIGIN + '/ru/products.html' },
+        { locale: 'pt', file: 'pt/products.html', canonical: ORIGIN + '/pt/products.html' }
     ].forEach(function (sample) {
         const rendered = renderProductListSchemaHtml(fs.readFileSync(sample.file, 'utf8'), true);
         const allNodes = jsonLdEntries(rendered).flatMap(function (entry) { return nodes(entry.value); });
         const page = firstByType(allNodes, 'CollectionPage');
         assert(page, 'missing product CollectionPage: ' + sample.file);
         assert.strictEqual(page['@id'], sample.canonical + '#webpage');
+        assert.strictEqual(page.inLanguage, sample.locale, '目录结构化语言必须与页面一致：' + sample.file);
         assert.deepStrictEqual(page.isPartOf, { '@id': WEBSITE_ID });
         assert.strictEqual(firstByType(allNodes, 'WebSite'), undefined, 'catalog must not define WebSite: ' + sample.file);
     });

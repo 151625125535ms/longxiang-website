@@ -2,12 +2,13 @@ const { test, expect } = require('@playwright/test');
 
 const BASE = process.env.TEST_BASE || 'http://localhost:3000';
 
-test('四语首页使用规范 URL，语言切换不再生成 index.html', async ({ page, request }) => {
+test('五语首页使用规范 URL，语言切换不再生成 index.html', async ({ page, request }) => {
     const homes = [
         { locale: 'en', path: '/' },
         { locale: 'ar', path: '/ar/' },
         { locale: 'fr', path: '/fr/' },
-        { locale: 'ru', path: '/ru/' }
+        { locale: 'ru', path: '/ru/' },
+        { locale: 'pt', path: '/pt/' }
     ];
     for (const home of homes) {
         await page.goto(BASE + home.path, { waitUntil: 'domcontentloaded' });
@@ -21,9 +22,10 @@ test('四语首页使用规范 URL，语言切换不再生成 index.html', async
             BASE + '/ar/',
             BASE + '/fr/',
             BASE + '/ru/',
+            BASE + '/pt/',
             BASE + '/'
         ]);
-        await expect(page.locator('.language-switcher option[value="pt"]')).toHaveCount(0);
+        await expect(page.locator('.language-switcher option[value="pt"]')).toHaveText('Português');
     }
 
     const alias = await request.get(BASE + '/fr/index.html?utm_source=playwright', { maxRedirects: 0 });
@@ -36,12 +38,43 @@ test('四语首页使用规范 URL，语言切换不再生成 index.html', async
     expect(page.url()).toBe(BASE + '/fr/');
 });
 
-test('四语产品目录使用显式 locale 轻量接口', async ({ page }) => {
+test('葡语直达链接优先于以前保存的语言，禁用存储仍可切换', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('site_lang', 'fr'));
+    await page.goto(BASE + '/pt/products.html', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('.language-switcher select')).toHaveValue('pt');
+    expect(page.url()).toBe(BASE + '/pt/products.html');
+
+    const restricted = await page.context().newPage();
+    await restricted.addInitScript(() => {
+        Object.defineProperty(window, 'localStorage', {
+            get() { throw new DOMException('Storage unavailable', 'SecurityError'); }
+        });
+    });
+    await restricted.goto(BASE + '/products.html', { waitUntil: 'domcontentloaded' });
+    const selector = restricted.locator('.language-switcher select');
+    await expect(selector).toBeVisible();
+    await selector.selectOption('pt');
+    await restricted.waitForURL(BASE + '/pt/products.html');
+    await expect(selector).toHaveValue('pt');
+    await restricted.close();
+});
+
+test('未知页面仍能切换语言并回到对应首页', async ({ page }) => {
+    const response = await page.goto(BASE + '/ar/no-such-catalog-item.html', { waitUntil: 'domcontentloaded' });
+    expect(response.status()).toBe(404);
+    await expect(page.locator('.language-switcher option[value="pt"]')).toHaveText('Português');
+    await page.selectOption('.language-switcher select', 'pt');
+    await page.waitForURL(BASE + '/pt/');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'pt');
+});
+
+test('五语产品目录使用显式 locale 轻量接口', async ({ page }) => {
     const cases = [
         { locale: 'en', path: '/products.html', dir: 'ltr' },
         { locale: 'ar', path: '/ar/products.html', dir: 'rtl' },
         { locale: 'fr', path: '/fr/products.html', dir: 'ltr' },
-        { locale: 'ru', path: '/ru/products.html', dir: 'ltr' }
+        { locale: 'ru', path: '/ru/products.html', dir: 'ltr' },
+        { locale: 'pt', path: '/pt/products.html', dir: 'ltr' }
     ];
     for (const item of cases) {
         await page.setViewportSize(item.locale === 'ar' ? { width: 390, height: 844 } : { width: 1280, height: 900 });
@@ -102,7 +135,7 @@ test('比较页最多请求三个本地化详情且不下载全量列表', async
     await expect(page.locator('#comparison-container')).toBeVisible();
 });
 
-test('详情按 locale 加载完整字段且 planned locale 不公开', async ({ page, request }) => {
+test('详情切换为葡萄牙语后保留当前产品并读取已发布译文', async ({ page, request }) => {
     const listResponse = await request.get(BASE + '/api/products?locale=en');
     const list = await listResponse.json();
     const product = list.data[0];
@@ -118,7 +151,24 @@ test('详情按 locale 加载完整字段且 planned locale 不公开', async ({
     expect(Array.isArray(detail.data.images)).toBe(true);
     await expect(page.locator('#product-title')).toBeVisible();
 
-    const planned = await request.get(BASE + '/api/products?locale=pt');
-    expect(planned.status()).toBe(404);
-    expect((await planned.json()).error.code).toBe('LOCALE_NOT_AVAILABLE');
+    const slug = encodeURIComponent(product.slug);
+    const portuguese = page.waitForResponse(res => res.url().endsWith('/api/products/' + slug + '?locale=pt'));
+    await page.selectOption('.language-switcher select', 'pt');
+    await page.waitForURL(BASE + '/pt/products/' + slug);
+    const response = await portuguese;
+    expect(response.status()).toBe(200);
+    const translated = (await response.json()).data;
+    expect(translated.slug).toBe(product.slug);
+    await expect(page.locator('[data-product-hydrated="true"]')).toBeAttached();
+    await expect(page.locator('#product-title')).toHaveText(translated.name);
+    await expect(page.locator('html')).toHaveAttribute('lang', 'pt');
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', page.url());
+    const raw = await request.get(page.url());
+    expect(raw.status()).toBe(200);
+    const seo = await page.evaluate(html => {
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        return { title: doc.title, description: doc.querySelector('meta[name="description"]').content };
+    }, await raw.text());
+    await expect(page).toHaveTitle(seo.title);
+    await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', seo.description);
 });

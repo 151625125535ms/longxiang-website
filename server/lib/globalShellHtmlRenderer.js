@@ -1,7 +1,7 @@
 'use strict';
 
 const pt = require('../../js/i18n/pt');
-const HYDRATION_ASSET_VERSION = '20261227-pt-prep';
+const HYDRATION_ASSET_VERSION = '20261227-pt-live';
 const HYDRATION_ASSET_VERSION_OVERRIDES = Object.freeze(Object.fromEntries([
     'main', 'content-pages', 'education', 'products-list', 'product-detail', 'compare',
     'content-page-presentation', 'product-page-presentation'

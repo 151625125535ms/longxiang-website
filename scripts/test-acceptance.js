@@ -317,7 +317,8 @@ async function main() {
 
         await runTest('T04E', 'static sitemap pages expose canonical hreflang and schema in raw HTML', async function () {
             const routes = staticSeoRouteDefinitions();
-            if (routes.length !== 28) throw new Error('expected 28 static SEO routes, got ' + routes.length);
+            const languages = ['en', 'ar', 'fr', 'ru', 'pt', 'x-default'];
+            if (routes.length !== 7 * (languages.length - 1)) throw new Error('静态路由数量异常: ' + routes.length);
 
             for (const route of routes) {
                 const res = await request('GET', route.path);
@@ -331,10 +332,10 @@ async function main() {
                 if (canonicalTags.length !== 1 || canonicalTags[0].indexOf('href="' + expectedCanonical + '"') === -1) {
                     throw new Error('raw canonical mismatch for ' + route.path);
                 }
-                if (alternateTags.length !== 5) {
+                if (alternateTags.length !== languages.length) {
                     throw new Error('raw hreflang count mismatch for ' + route.path + ': ' + alternateTags.length);
                 }
-                ['en', 'ar', 'fr', 'ru', 'x-default'].forEach(function (language) {
+                languages.forEach(function (language) {
                     if (!alternateTags.some(function (tag) {
                         return tag.indexOf('hreflang="' + language + '"') !== -1;
                     })) {
@@ -353,11 +354,11 @@ async function main() {
                          head.indexOf('data-schema-auto="' + route.breadcrumbKey + '"') === -1)) {
                     throw new Error('raw breadcrumb schema missing for ' + route.path);
                 }
-                if (/hreflang=["']pt["']|\/pt\/|lxelec\.cn|17513354200|hnlxdq2003@163\.com/i.test(head)) {
-                    throw new Error('forbidden locale, domain, or domestic contact in SEO head for ' + route.path);
+                if (/lxelec\.cn|17513354200|hnlxdq2003@163\.com/i.test(head)) {
+                    throw new Error('forbidden domain or domestic contact in SEO head for ' + route.path);
                 }
             }
-            return '28 routes expose raw canonical, hreflang, and basic schema';
+            return routes.length + ' routes expose raw canonical, hreflang, and basic schema';
         });
 
         await runTest('T04E2', 'legacy homepage aliases redirect once to canonical locale roots', async function () {
@@ -368,7 +369,9 @@ async function main() {
                 { from: '/fr', to: '/fr/' },
                 { from: '/fr/index.html', to: '/fr/' },
                 { from: '/ru', to: '/ru/' },
-                { from: '/ru/index.html', to: '/ru/' }
+                { from: '/ru/index.html', to: '/ru/' },
+                { from: '/pt', to: '/pt/' },
+                { from: '/pt/index.html', to: '/pt/' }
             ];
             for (const redirect of redirects) {
                 const response = await request('GET', redirect.from + '?utm_source=homepage-test');
@@ -379,18 +382,18 @@ async function main() {
                 }
             }
 
-            for (const pathname of ['/', '/ar/', '/fr/', '/ru/']) {
+            for (const pathname of ['/', '/ar/', '/fr/', '/ru/', '/pt/']) {
                 const response = await request('GET', pathname);
                 expectStatus(response, 200);
                 const expectedCanonical = 'http://127.0.0.1:' + PORT + pathname;
                 if (!response.raw.includes('<link rel="canonical" href="' + expectedCanonical + '">')) {
                     throw new Error('canonical homepage mismatch for ' + pathname);
                 }
-                if ((response.raw.match(/hreflang=/g) || []).length !== 5) {
+                if ((response.raw.match(/hreflang=/g) || []).length !== 6) {
                     throw new Error('homepage hreflang count mismatch for ' + pathname);
                 }
             }
-            return '7 aliases 301 once; 4 canonical homes return 200 with five hreflang links';
+            return '9 aliases 301 once; 5 canonical homes return 200 with six hreflang links';
         });
 
         await runTest('T04F', 'legacy query product URLs redirect once to clean localized products', async function () {
@@ -414,10 +417,17 @@ async function main() {
                 throw new Error('GET and HEAD redirect locations differ');
             }
 
-            const localizedAlias = await request('GET', '/fr/product-detail.html?id=SCBH15&msclkid=test');
-            expectStatus(localizedAlias, 301);
-            if (localizedAlias.headers.location !== '/fr/products/amorphous-scbh-dry') {
-                throw new Error('localized alias redirect location mismatch: ' + localizedAlias.headers.location);
+            // 只有仍在发布的目标才能重定向，下架的型号不应指向相似产品。
+            for (const [alias, slug] of [['SCBH15', 'amorphous-scbh-dry'], ['SCB13', 'silicon-scb-dry']]) {
+                const active = products.some(item => (item.slug || item.id) === slug);
+                for (const locale of ['fr', 'pt']) {
+                    const localizedAlias = await request('GET', '/' + locale + '/product-detail.html?id=' + alias + '&msclkid=test');
+                    expectStatus(localizedAlias, active ? 301 : 404);
+                    if (active && localizedAlias.headers.location !== '/' + locale + '/products/' + slug) {
+                        throw new Error('localized alias redirect location mismatch: ' + localizedAlias.headers.location);
+                    }
+                    if (!active && localizedAlias.headers.location) throw new Error('下架型号不应重定向：' + alias);
+                }
             }
 
             for (const conflict of ['3phase-3limb', '3phase-5limb']) {

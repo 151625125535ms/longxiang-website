@@ -5,10 +5,8 @@
 `config/locales.json` 是语言状态的权威来源。
 
 - 默认语言：`en`
-- 已启用语言：`en`、`ar`、`fr`、`ru`
-- 已进入 sitemap / hreflang 的语言：`en`、`ar`、`fr`、`ru`
-- 预留语言：`pt`（工作流状态为 `editing`）
-- `pt` 只允许存在于 `plannedLocales`，且 `includeInSitemap=false`
+- 代码中的公开语言及 sitemap / hreflang：`en/ar/fr/ru/pt`。是否已正式上线以生产核验结果为准。
+- 暂无预留语言；未来的预留语言保留在 `plannedLocales` 并设置 `includeInSitemap=false`。
 
 当前策略：
 
@@ -16,7 +14,7 @@
 - 阿拉伯语继续使用 `/ar/` 前缀，例如 `/ar/products.html`、`/ar/products/{id}`。
 - 法语继续使用 `/fr/` 前缀，例如 `/fr/products.html`、`/fr/products/{id}`。
 - 俄语继续使用 `/ru/` 前缀，例如 `/ru/products.html`、`/ru/products/{id}`。
-- 葡萄牙语 `pt` 仅供内部准备，不进入语言选择器、sitemap、hreflang、正式页面路由或公开产品详情路由。
+- 葡萄牙语使用 `/pt/` 前缀，例如 `/pt/products.html`、`/pt/products/{id}`。
 
 ## 语言配置字段
 
@@ -69,7 +67,7 @@
 
 阶段 B 在代码层增加通用翻译版本能力，但不切换公开读取权威：
 
-- Schema v7 以 additive migration 增加产品、分类、证书和 content block 的 translation revision 表；现有四语固定字段继续作为公开读取来源。
+- Schema v7 以 additive migration 增加产品、分类、证书和 content block 的 translation revision 表；原四语固定字段继续用于兼容读取，葡语没有旧列，始终读取已发布修订。
 - `server/lib/translationWriter.js` 是正式翻译写入口。`saveDraft()` 只写草稿；`publishDraft()` 和 `restoreRevision()` 在同一写事务内切换版本、镜像现有四语旧字段并记录审计。
 - 旧产品、分类、证书和内容块表单继续保持“保存即上线”，但必须在原事务内通过兼容适配器同步 published revision。
 - `product_specs.spec_code` 是不可随排序或翻译变化的稳定行身份。无法可靠识别的历史规格由 backfill 报告阻断，不根据相近规格猜测。
@@ -156,16 +154,13 @@ C1 的本地验收使用 SQLite 在线备份生成临时副本，连续验证 dr
 - revision readiness 不完整时，服务保持可启动，相关公开 API 和 SSR fail-closed 为 `503 REVISION_SOURCE_NOT_READY`；不得返回 `200 + data:null` 或无法解释的静默英文回退。无 locale 的旧兼容接口不因 revision readiness 失败而改变结构。
 - 产品 sitemap 资格在 revision 模式下通过一次批量 published-revision 矩阵查询生成；产品 alternate 只包含该实体已发布的公开语言，缺少默认语言 revision 时拒绝生成 sitemap。legacy 模式保持当前兼容输出。
 - synthetic locale 验收使用临时 registry 和临时数据库 published revisions，证明新增 supported 测试语言不需要增加固定产品列、固定 revision SQL、SSR suffix 分支或后台公开映射。测试语言不得进入正式配置、页面壳、生产数据、sitemap 或 hreflang。
-- Stage A-C 收口分为写入一致性和 Registry 公开读取两个本地节点。两个节点 commit/push 后只代表本地代码能力完成；必须另行部署并复验四语 API、SSR、SEO、后台写入链路和 `pt` 隔离，才可宣布正式收口。
 
-## pt planned 边界
+## 葡语上线顺序
 
-- `pt/` 下的 10 个页面壳为内部预留。只有葡语页面引用 `js/i18n/pt.js`，服务端渲染共用这份词库。服务端在静态文件处理前拦截预留路径，返回 404 和 `X-Robots-Tag: noindex`。
-- 不把 `pt` 加入 `supportedLocales`。
-- 不把 `pt` 加入前台语言选择器。
-- 不让 `pt` 进入 sitemap URL、sitemap alternate、页面 hreflang 或 `x-default`。
-- 不批量写入 `pt` 产品、证书、内容块字段。
-- 如需为未来 `pt` 准备页面壳或内容模板，必须保持 `noindex` 和 planned 隔离，并用验证脚本证明不会被公开索引链路引用。
+1. 先在四语准备版（`c740734`）核对生产已发布记录、规格和内容结构，确认没有冲突的葡语草稿或修订。逐项预演、核准写入范围并验证数据库备份。
+2. 复核源版本后，通过现有翻译写入口在同一事务保存并发布葡语修订。核对规格和内容覆盖，使用目标五语 registry 验证 `revisionReadiness`。有缺项就回滚事务，不部署五语代码。
+3. 准备版保留预留路径隔离。数据就绪后再发布五语代码、平滑重载，检查所有语言的首页、列表、详情、切换、404、API 和索引。葡语与其他语言共用发布规则，只有葡语页面加载葡语词库。x-default 指向英语。
+4. 若需回退，按项目流程回退五语提交，先恢复四语服务。保留葡语内部修订；不得用整库回滚覆盖新询盘和后台变更。
 
 ## 后续新增或启用语言的建议路径
 

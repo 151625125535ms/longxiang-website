@@ -199,7 +199,7 @@ async function main() {
         const contentBlockId = block.id;
         database = new Database(dbPath);
         const initialPublished = publishedRows(database, contentBlockId);
-        assert.deepStrictEqual(initialPublished.map(function (row) { return row.locale; }), ['ar', 'en', 'fr', 'ru']);
+        assert.deepStrictEqual(initialPublished.map(function (row) { return row.locale; }), ['ar', 'en', 'fr', 'pt', 'ru']);
 
         const sameStructureBody = clone(block.body_json);
         sameStructureBody.hero.subtitle = 'Lifecycle English base update';

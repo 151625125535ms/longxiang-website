@@ -9,7 +9,7 @@ const {
 } = require('../server/lib/staticPageSeoRenderer');
 
 const ORIGIN = 'https://www.lxenelectric.com';
-const REQUIRED_HREFLANGS = ['en', 'ar', 'fr', 'ru', 'x-default'];
+const REQUIRED_HREFLANGS = ['en', 'ar', 'fr', 'ru', 'pt', 'x-default'];
 const DOMESTIC_CONTACT_PATTERN = /17513354200|hnlxdq2003@163\.com/i;
 
 function parseAttributes(tag) {
@@ -82,12 +82,12 @@ function expectedAlternates(routes, basePath) {
 
 function run() {
     const routes = staticSeoRouteDefinitions();
-    assert.strictEqual(routes.length, 28, 'stage2A must expose exactly 28 static SEO routes');
-    assert.strictEqual(new Set(routes.map(function (route) { return route.path; })).size, 28, 'static SEO route paths must be unique');
+    assert.strictEqual(routes.length, 7 * (REQUIRED_HREFLANGS.length - 1), '每种语言须覆盖七类静态页面');
+    assert.strictEqual(new Set(routes.map(function (route) { return route.path; })).size, routes.length, 'static SEO route paths must be unique');
 
     routes.forEach(function (route) {
         assert(!/products\.html|\/products\//.test(route.path), 'stage2A must not include product or category routes: ' + route.path);
-        assert(!/\/pt(?:\/|$)/.test(route.path), 'planned pt route must not be exposed: ' + route.path);
+        if (route.locale.code === 'pt') assert(route.path.startsWith('/pt/'), route.path);
 
         const source = fs.readFileSync(route.filePath, 'utf8');
         const rendered = renderStaticPageSeoHtml(source, route, ORIGIN);
@@ -101,7 +101,7 @@ function run() {
         assert.strictEqual(bodyHtml(rendered), bodyHtml(source), 'renderer must not change body HTML: ' + route.path);
         assert.strictEqual(canonicals.length, 1, 'route must have exactly one canonical: ' + route.path);
         assert.strictEqual(canonicals[0].href, ORIGIN + route.path, 'canonical mismatch: ' + route.path);
-        assert.strictEqual(alternates.length, 5, 'route must have five hreflang alternates: ' + route.path);
+        assert.strictEqual(alternates.length, REQUIRED_HREFLANGS.length, 'hreflang 不完整：' + route.path);
 
         const alternatesByLanguage = {};
         alternates.forEach(function (attributes) {
@@ -140,7 +140,7 @@ function run() {
                 'breadcrumb current item mismatch: ' + route.path);
         }
 
-        assert(!/hreflang=["']pt["']|\/pt\//i.test(renderedHead), 'planned pt exposure in head: ' + route.path);
+        assert(/hreflang=["']pt["']/i.test(renderedHead), '缺少葡语替代页：' + route.path);
         assert(!/lxelec\.cn/i.test(renderedHead), '.cn must not enter SEO head: ' + route.path);
         assert(!DOMESTIC_CONTACT_PATTERN.test(renderedHead), 'domestic contact leaked into SEO head: ' + route.path);
         assert(!/"(?:telephone|whatsapp)"\s*:/i.test(renderedHead), 'unavailable contact field leaked into schema: ' + route.path);
@@ -159,7 +159,7 @@ function run() {
         'renderer must preserve non-hreflang alternate links'
     );
 
-    console.log('static page SEO renderer tests passed (28 routes)');
+    console.log('static page SEO renderer tests passed (' + routes.length + ' routes)');
 }
 
 run();

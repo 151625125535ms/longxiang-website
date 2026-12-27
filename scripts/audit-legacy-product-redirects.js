@@ -142,18 +142,18 @@ async function main() {
     });
     const currentInventory = inventory(products);
 
-    assert.strictEqual(products.length, 38, 'product preflight count changed');
-    assert.deepStrictEqual(localeList.map(function (locale) { return locale.code; }), ['en', 'ar', 'fr', 'ru'],
-        'legacy redirect audit locale set must remain en/ar/fr/ru');
-    assert.strictEqual(currentInventory.aliasRecords, 30, 'alias record preflight count changed');
-    assert.strictEqual(currentInventory.safeAliasMap.length, 28, 'safe alias preflight count changed');
-    assert.deepStrictEqual(currentInventory.conflicts, EXPECTED_CONFLICTS, 'alias conflict preflight changed');
-    assert.deepStrictEqual(
-        currentInventory.safeAliasMap,
-        Object.entries(APPROVED_LEGACY_ALIAS_REDIRECTS)
-            .sort(function (left, right) { return left[0].localeCompare(right[0]); }),
-        'approved alias whitelist targets differ from current reviewed safe alias mappings'
-    );
+    assert(products.length > 0, '没有已发布产品');
+    assert.deepStrictEqual(localeList.map(locale => locale.code), ['en', 'ar', 'fr', 'ru', 'pt']);
+    const active = new Set(products.map(publicIdentifier));
+    const approved = Object.entries(APPROVED_LEGACY_ALIAS_REDIRECTS);
+    const unavailable = approved.filter(([, target]) => !active.has(target));
+    const activeAliases = approved.filter(([, target]) => active.has(target));
+    assert.strictEqual(approved.length, 28, '需单独审核别名白名单变更');
+    assert(currentInventory.conflicts.every(alias => EXPECTED_CONFLICTS.includes(alias)), '发现未审核的别名冲突');
+    assert.strictEqual(currentInventory.aliasRecords, activeAliases.length + currentInventory.conflicts.length, '发布中的别名数量变化');
+    assert.deepStrictEqual(currentInventory.safeAliasMap,
+        activeAliases.sort((left, right) => left[0].localeCompare(right[0])),
+        '发布中的别名与审核名单不符');
 
     const cases = [];
     products.forEach(function (product) {
@@ -176,7 +176,7 @@ async function main() {
         });
     });
 
-    Object.entries(APPROVED_LEGACY_ALIAS_REDIRECTS).forEach(function ([alias, target]) {
+    activeAliases.forEach(function ([alias, target]) {
         localeList.forEach(function (locale) {
             cases.push({
                 kind: 'approved_alias',
@@ -211,6 +211,9 @@ async function main() {
         { suffix: '?id=%20s13', label: 'leading whitespace id' },
         { suffix: '?id=%E0%A4%A', label: 'malformed encoding id' }
     ];
+    for (const [alias] of unavailable) {
+        invalidSuffixes.push({ suffix: '?id=' + encodeURIComponent(alias), label: '已下架目标 ' + alias });
+    }
     const invalidCases = [];
     localeList.forEach(function (locale) {
         invalidSuffixes.forEach(function (item) {

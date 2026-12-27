@@ -59,12 +59,13 @@
 ## 多语言与 SEO
 
 - 默认语言：`en`
-- 当前支持语言：`en`、`ar`、`fr`、`ru`
-- 当前进入 sitemap 的语言：`en`、`ar`、`fr`、`ru`
-- 当前 planned 语言：`pt`
-- `pt` 在代码中为 `plannedLocales` 下的 `editing`（内部准备），`includeInSitemap=false`。后台沿用隐藏的翻译版本功能，不增加菜单；预留页面和界面词库不代表业务数据已翻译或已上线。
-- 生产公开读取已使用现有 `en/ar/fr/ru` published revisions；planned `pt` 继续由 locale registry 拒绝公开，不进入公开 API、SSR、语言选择器、sitemap 或 hreflang。
+- 本版语言清单：`en/ar/fr/ru/pt`，均参与语言切换、sitemap 和 hreflang；暂无预留语言。葡语规范首页为 `/pt/`，默认语言与 x-default 仍为英语。
+- 代码配置不等同于上线状态。部署五语版前，必须在四语准备版核对并发布葡语修订，确认五语读取就绪；否则 revision 读取会整体不可用。生产状态以运行版本、公开 API 和页面核验为准。
+- 葡语只读已发布的修订，不新增固定语言列和后台菜单。操作顺序见[语言扩展设计](I18N_EXPANSION_DESIGN.md#葡语上线顺序)。
 - 节点 2 本地验收新增 synthetic supported locale，证明 revision 产品、分类、证书、规格、SEO、content block、SSR 数据源和 presentation 不需要新增固定数据库列或 suffix 分支；该测试语言只存在于临时数据库和临时 registry。
+
+以下为四语阶段历史验收，不代表当前产品数量或本次发布结果：
+
 - 本地 SEO/i18n 校验：`node scripts/verify-seo-i18n.js` 通过
 - 生产 SEO/i18n 校验：使用 Node 24 运行 `node scripts/verify-seo-i18n.js` 通过
 - 生产为 Schema v8；Schema v6 增加的 `seo_title_ar`、`seo_description_ar`、`seo_keywords_ar` 三列继续保留。42 个 published 产品的三个字段覆盖率均为 42/42；15 个 deleted 产品不在本次回填范围。

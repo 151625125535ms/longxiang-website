@@ -3,6 +3,9 @@
 
 const { chromium } = require('@playwright/test');
 
+const { loadLocaleConfig, sitemapLocaleEntries, plannedLocaleEntries, publicSitemapInventory } = require('./i18n-page-model');
+const config = loadLocaleConfig();
+const locales = sitemapLocaleEntries(config);
 const SITE_ORIGIN = 'https://www.lxenelectric.com';
 const ORGANIZATION_ID = SITE_ORIGIN + '/#organization';
 const WEBSITE_ID = SITE_ORIGIN + '/#website';
@@ -149,8 +152,8 @@ function expectedPageType(canonicalPath) {
 }
 
 function expectedPageLanguage(canonicalPath) {
-    const match = String(canonicalPath || '').match(/^\/(ar|fr|ru)(?:\/|$)/);
-    return match ? match[1] : 'en';
+    const entry = locales.find(locale => locale.pathPrefix && canonicalPath.startsWith(locale.pathPrefix + '/'));
+    return entry ? entry.htmlLang : config.defaultLocale;
 }
 
 function analyzeHtml(mode, requestedUrl, html, failures) {
@@ -260,7 +263,11 @@ function analyzeHtml(mode, requestedUrl, html, failures) {
     if (/whats\s*app|wa\.me\//i.test(serialized)) sensitive.push('WhatsApp');
     if (/100\s*million\s*RMB|100\s*مليون\s*يوان/i.test(serialized)) sensitive.push('legacy registered capital');
     if (/lxelec\.cn/i.test(serialized)) sensitive.push('.cn schema URL');
-    if (/https:\/\/www\.lxenelectric\.com\/pt\/|"inLanguage":"pt"/i.test(serialized)) sensitive.push('planned pt');
+    for (const entry of plannedLocaleEntries(config)) {
+        if (serialized.includes(SITE_ORIGIN + entry.pathPrefix + '/') || serialized.includes('"inLanguage":"' + entry.htmlLang + '"')) {
+            sensitive.push('planned locale ' + entry.code);
+        }
+    }
     const phoneFields = [];
     parsedSchemas.forEach(function (schema, index) {
         findPhoneFields(schema, 'schema[' + index + ']', phoneFields);
@@ -372,7 +379,8 @@ function typeCounts(results) {
 
 async function main() {
     const baseUrl = normalizeBaseUrl(argValue('--base', 'http://127.0.0.1:3000'));
-    const expectedCount = Number(argValue('--expected-count', '184'));
+    const inventory = await publicSitemapInventory(baseUrl);
+    const expectedCount = Number(argValue('--expected-count', inventory.expectedCount));
     const rawOnly = hasArg('--raw-only');
     const renderedOnly = hasArg('--rendered-only');
     const runRaw = !renderedOnly;
@@ -388,12 +396,16 @@ async function main() {
         failures.push('Sitemap URL count ' + sitemapUrls.length + ', expected ' + expectedCount);
     }
 
-    const extras = [
-        '/index.html', '/ar/', '/fr/', '/ru/',
-        '/products.html?group=transformer',
-        '/ar/products.html?group=transformer',
-        '/fr/products.html?group=transformer',
-        '/ru/products.html?group=transformer'
+    for (const locale of locales) {
+        const alias = locale.pathPrefix + '/index.html';
+        const response = await fetch(baseUrl + alias, { redirect: 'manual', signal: AbortSignal.timeout(20000) });
+        const location = response.headers.get('location');
+        if (response.status !== 301 || !location || new URL(location, baseUrl).href !== baseUrl + locale.homePath) {
+            failures.push('首页规范跳转异常：' + alias);
+        }
+    }
+    const extras = [...locales.map(locale => locale.homePath),
+        ...locales.map(locale => locale.pathPrefix + '/products.html?group=transformer')
     ].map(function (path) { return new URL(path, baseUrl + '/').href; });
     const auditUrls = Array.from(new Set(sitemapUrls.concat(extras)));
 
@@ -401,7 +413,7 @@ async function main() {
     let renderedResults = [];
     if (runRaw) rawResults = await mapLimit(auditUrls, 12, function (url) { return inspectRaw(url, failures); });
     if (runRendered) {
-        const browser = await chromium.launch({ headless: true });
+        const browser = await chromium.launch(require('fs').existsSync(chromium.executablePath()) ? {} : { channel: 'chrome' });
         try {
             renderedResults = await mapLimit(auditUrls, 6, function (url) { return inspectRendered(browser, url, failures); });
         } finally {
@@ -467,7 +479,7 @@ async function main() {
         sensitiveFindings: rawValid.reduce(function (sum, r) { return sum + r.sensitive.length; }, 0)
             + renderedValid.reduce(function (sum, r) { return sum + r.sensitive.length; }, 0),
         cnSchemaExposures: countFailures(/\.cn schema URL/),
-        plannedPtExposures: countFailures(/planned pt/),
+        plannedLocaleExposures: countFailures(/planned locale/),
         highRiskProductFields: rawValid.reduce(function (sum, r) { return sum + r.highRiskFields.length; }, 0)
             + renderedValid.reduce(function (sum, r) { return sum + r.highRiskFields.length; }, 0),
         loadErrors: countFailures(/load error/),

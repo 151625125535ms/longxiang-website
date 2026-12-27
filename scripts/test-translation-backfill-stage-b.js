@@ -32,7 +32,8 @@ function run() {
         const dryRun = analyzeTranslationBackfill({ db, registry });
         assert.strictEqual(dryRun.blockers.length, 0);
         assert.strictEqual(dryRun.specCodes.length, 1);
-        assert.strictEqual(dryRun.revisions.length, 16);
+        const expectedRevisions = 4 * registry.publicEntries.length;
+        assert.strictEqual(dryRun.revisions.length, expectedRevisions);
         assert.strictEqual(db.prepare('SELECT COUNT(*) AS count FROM product_translations').get().count, 0, 'dry-run must not write');
 
         assert.throws(function () {
@@ -62,11 +63,11 @@ function run() {
         assert.strictEqual(second.revisions.length, 0);
 
         const rolledBack = rollbackTranslationBackfill({ db, registry, planHash: applied.receipt.planHash });
-        assert.strictEqual(rolledBack.removedRevisions, 16);
+        assert.strictEqual(rolledBack.removedRevisions, expectedRevisions);
         assert.strictEqual(rolledBack.retainedSpecCodes.length, 1);
         assert.strictEqual(db.prepare('SELECT COUNT(*) AS count FROM product_translations').get().count, 0);
         assert.strictEqual(db.prepare('SELECT spec_code FROM product_specs WHERE id = 100').get().spec_code, 'legacy-spec-100');
-        assert.strictEqual(rolledBack.after.revisions.length, 16);
+        assert.strictEqual(rolledBack.after.revisions.length, expectedRevisions);
         assert.strictEqual(db.prepare('SELECT state FROM translation_backfill_receipts WHERE plan_hash = ?').get(applied.receipt.planHash).state, 'rolled_back');
 
         const reapplied = applyTranslationBackfill({

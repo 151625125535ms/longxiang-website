@@ -234,6 +234,12 @@ function createTranslationWriter(options) {
     }
 
     function legacyValues(config, row, locale, fallbackValues) {
+        // 旧表单没有新语言列。只在首次建档时借用默认名称；已有译文和人工草稿不回填。
+        if (!config.legacyColumns[locale] && fallbackValues === null && config.required.includes('name')) {
+            const entry = registry.get(locale);
+            const columns = entry.isPublic && config.legacyColumns[entry.fallbackLocale];
+            if (columns) return normalizedValues(config, { name: row[columns.name] });
+        }
         const mapping = config.legacyColumns[locale];
         const fallback = normalizedValues(config, fallbackValues || {});
         if (!mapping) return fallback;
@@ -550,7 +556,8 @@ function createTranslationWriter(options) {
                 ? valuesFromRevision(config, draft)
                 : (published ? valuesFromRevision(config, published) : legacyValues(config, base, entry.code));
             let values = mergeEditableValues(config, sourceValues, input.values || {});
-            if (config === ENTITY_CONFIG.content_block && !entry.isPublic && entry.isEditable && overlayLifecycleAvailable(db)) {
+            if (config === ENTITY_CONFIG.content_block && entry.isEditable
+                && (!entry.isPublic || !config.legacyColumns[entry.code]) && overlayLifecycleAvailable(db)) {
                 values = prepareContentDraft({ db, registry, contentBlockId: base.id }, values);
             }
             const now = Date.now();

@@ -4,8 +4,9 @@
 const { chromium } = require('playwright');
 
 const DEFAULT_BASE_URL = 'https://www.lxenelectric.com';
-const PRODUCT_PATH_PATTERN = /^\/(?:ar\/|fr\/|ru\/)?products\/[^/?#]+\/?$/;
-const REQUIRED_HREFLANGS = ['en', 'ar', 'fr', 'ru', 'x-default'];
+const { loadLocaleConfig, sitemapLocaleEntries, plannedLocaleEntries, publicSitemapInventory } = require('./i18n-page-model');
+const config = loadLocaleConfig();
+const REQUIRED_HREFLANGS = sitemapLocaleEntries(config).map(locale => locale.hreflang).concat('x-default');
 const HIGH_RISK_PRODUCT_FIELDS = ['offers', 'price', 'availability', 'review', 'aggregateRating'];
 
 function argValue(name, fallback) {
@@ -133,11 +134,11 @@ function productHighRiskFields(schema) {
     return HIGH_RISK_PRODUCT_FIELDS.filter((field) => Object.prototype.hasOwnProperty.call(schema, field));
 }
 
-function containsPtExposure(value) {
-    const text = JSON.stringify(value || '');
-    return /hreflang=["']pt["']/i.test(text)
-        || /\/pt(?:\/|["'?#<])/i.test(text)
-        || /"inLanguage"\s*:\s*"pt"/i.test(text);
+function containsPlannedExposure({ canonical, alternates, schemas }) {
+    const text = JSON.stringify({ canonical, alternates, schemas });
+    return plannedLocaleEntries(config).some(locale =>
+        Object.hasOwn(alternates, locale.hreflang) || text.includes(locale.pathPrefix + '/') ||
+        text.includes('"inLanguage":"' + locale.htmlLang + '"'));
 }
 
 function inspectRawHtml(url, html) {
@@ -171,8 +172,8 @@ function inspectRawHtml(url, html) {
             failures.push({ severity: 'Critical', code: 'RAW_PRODUCT_HIGH_RISK_FIELD', url, detail: field });
         });
     }
-    if (containsPtExposure({ canonical, alternates, schemas })) {
-        failures.push({ severity: 'Critical', code: 'RAW_PT_EXPOSURE', url });
+    if (containsPlannedExposure({ canonical, alternates, schemas })) {
+        failures.push({ severity: 'Critical', code: 'RAW_PLANNED_LOCALE_EXPOSURE', url });
     }
 
     return {
@@ -304,8 +305,8 @@ function inspectRenderedResult(url, raw, rendered) {
             failures.push({ severity: 'Critical', code: 'RENDERED_PRODUCT_HIGH_RISK_FIELD', url, detail: field });
         });
     }
-    if (containsPtExposure({ canonical, alternates, schemas })) {
-        failures.push({ severity: 'Critical', code: 'RENDERED_PT_EXPOSURE', url });
+    if (containsPlannedExposure({ canonical, alternates, schemas })) {
+        failures.push({ severity: 'Critical', code: 'RENDERED_PLANNED_LOCALE_EXPOSURE', url });
     }
 
     return {
@@ -337,7 +338,8 @@ async function mapLimit(items, limit, worker) {
 
 async function main() {
     const baseUrl = normalizeBaseUrl(argValue('--base', DEFAULT_BASE_URL));
-    const expectedCount = Number(argValue('--expected-count', 152));
+    const { productPaths } = await publicSitemapInventory(baseUrl);
+    const expectedCount = Number(argValue('--expected-count', productPaths.size));
     const jsonPath = argValue('--json', '');
     const renderedOnly = hasFlag('--rendered-only');
     const sitemapResponse = await fetch(baseUrl + '/sitemap.xml');
@@ -345,17 +347,21 @@ async function main() {
     const sitemapXml = await sitemapResponse.text();
     const urls = parseSitemap(sitemapXml)
         .map((url) => mapUrlToBase(url, baseUrl))
-        .filter((url) => PRODUCT_PATH_PATTERN.test(new URL(url).pathname));
+        .filter((url) => /\/products\/[^/]+\/?$/.test(new URL(url).pathname));
 
     const failures = [];
-    if (expectedCount && urls.length !== expectedCount) {
+    for (const url of urls) {
+        if (!productPaths.delete(new URL(url).pathname)) failures.push({ severity: 'Critical', code: 'UNEXPECTED_PRODUCT_URL', url });
+    }
+    for (const path of productPaths) failures.push({ severity: 'Critical', code: 'MISSING_PRODUCT_URL', url: path });
+    if (urls.length !== expectedCount) {
         failures.push({ severity: 'Critical', code: 'PRODUCT_DETAIL_URL_COUNT', detail: String(urls.length) });
     }
 
-    const browser = await chromium.launch({ headless: true });
+    const browser = await chromium.launch(require('fs').existsSync(chromium.executablePath()) ? {} : { channel: 'chrome' });
     const results = [];
     try {
-        await mapLimit(urls, 4, async (url) => {
+        await mapLimit(urls, Math.max(1, Number(argValue('--concurrency', 4)) || 4), async (url) => {
             const pageResult = { url, raw: null, rendered: null, failures: [] };
             try {
                 const response = await fetch(url);

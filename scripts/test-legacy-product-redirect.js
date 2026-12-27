@@ -47,7 +47,8 @@ function expectedResult(matchedBy, sourceIdentifier, targetIdentifier) {
 
 function run() {
     const products = readPublicProducts();
-    assert.strictEqual(products.length, 38, 'expected 38 current published products');
+    assert(products.length > 0, '需要已发布的产品验证跳转');
+    const targets = [...new Set(Object.values(EXPECTED_ALIAS_REDIRECTS))].map(slug => ({ id: slug, slug }));
     assert(Object.isFrozen(APPROVED_LEGACY_ALIAS_REDIRECTS), 'approved alias map must be frozen');
     assert.deepStrictEqual(APPROVED_LEGACY_ALIAS_REDIRECTS, EXPECTED_ALIAS_REDIRECTS,
         'approved alias map must match the reviewed 28-entry whitelist');
@@ -72,10 +73,13 @@ function run() {
 
     Object.entries(EXPECTED_ALIAS_REDIRECTS).forEach(function ([alias, targetIdentifier]) {
         assert.deepStrictEqual(
-            resolveLegacyProductRedirect(alias, products),
+            resolveLegacyProductRedirect(alias, targets),
             expectedResult('approved_alias', alias, targetIdentifier),
             'approved alias must resolve exactly: ' + alias
         );
+        const active = products.some(item => (item.slug || item.id) === targetIdentifier);
+        assert.deepStrictEqual(resolveLegacyProductRedirect(alias, products),
+            active ? expectedResult('approved_alias', alias, targetIdentifier) : null, alias);
     });
 
     ['3phase-3limb', '3phase-5limb'].forEach(function (identifier) {
@@ -125,7 +129,7 @@ function run() {
         );
     });
 
-    console.log('legacy product redirect resolver tests passed (38 products, 28 aliases, 2 conflicts)');
+    console.log('legacy product redirect resolver tests passed (' + products.length + ' products, 28 aliases, 2 conflicts)');
 }
 
 run();

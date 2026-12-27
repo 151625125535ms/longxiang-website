@@ -283,15 +283,17 @@ function run() {
         }, 'VERSION_CONFLICT');
 
         const productBeforePt = db.prepare('SELECT name_en, name_ar, name_fr, name_ru FROM products WHERE id = 10').get();
+        const ptBase = writer.getState({ entityType: 'product', entityId: 10, locale: 'pt' }).published;
+        assert.ok(ptBase && ptBase.values.name === productBeforePt.name_en);
         const ptDraft = writer.saveDraft({
             entityType: 'product', entityId: 10, locale: 'pt', expectedVersion: 0,
-            values: { name: 'Produto planeado', short_description: 'Conteúdo não público' }, actor
+            values: { name: 'Produto publicado', short_description: 'Descrição em português' }, specValues: [], actor
         });
         expectTranslationError(function () {
             writer.publishDraft({
                 entityType: 'product', entityId: 10, locale: 'pt',
                 expectedDraftVersion: ptDraft.draft.version,
-                expectedPublishedRevisionId: null,
+                expectedPublishedRevisionId: ptBase.id,
                 actor
             });
         }, 'SPEC_TRANSLATION_INCOMPLETE');
@@ -304,10 +306,12 @@ function run() {
         const ptPublished = writer.publishDraft({
             entityType: 'product', entityId: 10, locale: 'pt',
             expectedDraftVersion: completedPtDraft.draft.version,
-            expectedPublishedRevisionId: null,
+            expectedPublishedRevisionId: ptBase.id,
             actor
         });
-        assert.strictEqual(ptPublished.published.values.name, 'Produto planeado');
+        writer.publishLegacyWrite({ entityType: 'product', entityId: 10, actor });
+        assert.strictEqual(writer.getState({ entityType: 'product', entityId: 10, locale: 'pt' }).published.id, ptPublished.published.id);
+        assert.strictEqual(ptPublished.published.values.name, 'Produto publicado');
         assert.deepStrictEqual(db.prepare('SELECT name_en, name_ar, name_fr, name_ru FROM products WHERE id = 10').get(), productBeforePt);
 
         db.transaction(function () {

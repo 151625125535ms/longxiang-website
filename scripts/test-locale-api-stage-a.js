@@ -122,12 +122,12 @@ async function main() {
     runMigrations(db);
     try {
     const registry = loadLocaleRegistry();
-    assert.deepStrictEqual(registry.publicEntries.map(function (entry) { return entry.code; }), ['en', 'ar', 'fr', 'ru']);
-    assert.strictEqual(registry.get('pt').state, 'editing');
+    assert.deepStrictEqual(registry.publicEntries.map(function (entry) { return entry.code; }), ['en', 'ar', 'fr', 'ru', 'pt']);
+    assert.strictEqual(registry.get('pt').state, 'supported');
     assert.strictEqual(registry.get('pt').isEditable, true);
-    assert.strictEqual(registry.get('pt').isSelectable, false);
-    assert.strictEqual(registry.get('pt').isPublic, false);
-    assert.strictEqual(registry.get('pt').includeInSitemap, false);
+    assert.strictEqual(registry.get('pt').isSelectable, true);
+    assert.strictEqual(registry.get('pt').isPublic, true);
+    assert.strictEqual(registry.get('pt').includeInSitemap, true);
     assert.throws(function () {
         createLocaleRegistry({
             defaultLocale: 'en',
@@ -178,7 +178,7 @@ async function main() {
 
     const policy = createLocalePublicationPolicy(registry);
     assert.deepStrictEqual(policy.publicationMatrix([{ id: 1, status: 'published' }, { id: 2, status: 'draft' }]), {
-        1: ['en', 'ar', 'fr', 'ru'],
+        1: ['en', 'ar', 'fr', 'ru', 'pt'],
         2: []
     });
 
@@ -220,7 +220,7 @@ async function main() {
         assert.deepStrictEqual(legacy.json, readPublicProducts(db));
 
         const metrics = [];
-        for (const locale of ['en', 'ar', 'fr', 'ru']) {
+        for (const locale of ['en', 'ar', 'fr', 'ru', 'pt']) {
             const result = await request('/api/products?locale=' + locale);
             assert.strictEqual(result.response.status, 200);
             assert.strictEqual(result.json.ok, true);
@@ -256,19 +256,24 @@ async function main() {
 
         for (const endpoint of ['/api/products', '/api/products/' + encodeURIComponent(localized[0].slug),
             '/api/product-categories', '/api/certifications', '/api/content-blocks/home']) {
-            const planned = await request(endpoint + '?locale=pt');
-            assert.strictEqual(planned.response.status, 404, endpoint);
-            assert.strictEqual(planned.json.error.code, 'LOCALE_NOT_AVAILABLE');
+            const result = await request(endpoint + '?locale=pt');
+            assert.strictEqual(result.response.status, 200, endpoint);
+            assert.strictEqual(result.json.meta.locale, 'pt');
+            assertNoLocalizedKeys(result.json.data, endpoint);
         }
-        for (const pathname of ['/pt', '/pt/', '/%70t/index.html', '/pt/products/example', ...PAGE_SHELLS.map(page => '/pt/' + page.file)]) {
+        for (const pathname of ['/pt', '/pt/index.html']) {
             const response = await fetch(BASE_URL + pathname, { redirect: 'manual' });
-            assert.strictEqual(response.status, 404, pathname);
-            assert.strictEqual(response.headers.get('x-robots-tag'), 'noindex');
-            assert.doesNotMatch(await response.text(), /lang="pt"|js\/i18n\/pt\.js/);
+            assert.strictEqual(response.status, 301, pathname);
+            assert.strictEqual(response.headers.get('location'), '/pt/');
+        }
+        for (const { file } of PAGE_SHELLS.filter(page => !['404.html', 'product-detail.html'].includes(page.file))) {
+            const response = await fetch(BASE_URL + '/pt/' + file);
+            assert.strictEqual(response.status, 200, file);
+            assert.match(await response.text(), /lang="pt"/);
         }
         const sitemap = await fetch(BASE_URL + '/sitemap.xml');
         assert.strictEqual(sitemap.status, 200);
-        assert.doesNotMatch(await sitemap.text(), /\/pt\/|hreflang="pt"/);
+        assert.match(await sitemap.text(), /hreflang="pt"/);
         const invalid = await request('/api/products?locale=xx-invalid');
         assert.strictEqual(invalid.response.status, 400);
         assert.strictEqual(invalid.json.error.code, 'INVALID_LOCALE');

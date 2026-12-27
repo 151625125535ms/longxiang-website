@@ -9,13 +9,13 @@ function option(name, fallback) {
 }
 
 const base = String(option('--base', 'http://127.0.0.1:3000')).replace(/\/+$/, '');
-const expectedCount = Number(option('--expected-count', '184'));
+const { localeForRequestPath } = require('../server/lib/i18nRoutes');
+const { loadLocaleConfig, sitemapLocaleEntries, publicSitemapInventory } = require('./i18n-page-model');
+const locales = sitemapLocaleEntries(loadLocaleConfig());
 const concurrency = Math.max(1, Number(option('--concurrency', '8')) || 8);
 const failures = [];
 const summary = { urls: 0, shell: 0, contentPages: 0, catalogs: 0, details: 0, parameterCatalogs: 0, sensitiveFindings: 0 };
-let productsByIdentifier = new Map();
-let publicProducts = [];
-let productContentBlock = null;
+const contentByLocale = new Map();
 const forbidden = [
     { label: 'domestic phone', pattern: /175[\s-]*1335[\s-]*4200/i },
     { label: 'domestic email', pattern: /hnlxdq2003\s*@\s*163\.com/i },
@@ -56,18 +56,6 @@ function decodeCloudflareEmail(value) {
     for (let index = 2; index < value.length; index += 2) output += String.fromCharCode(parseInt(value.slice(index, index + 2), 16) ^ key);
     return output;
 }
-function localeFromPath(pathname) { const match = String(pathname || '').match(/^\/(ar|fr|ru)\//); return match ? match[1] : 'en'; }
-function localizedProduct(product, field, locale) {
-    if (locale === 'en') return String(product && product[field] || '');
-    const suffix = locale.charAt(0).toUpperCase() + locale.slice(1);
-    return String(product && (product[field + suffix] || product[field + '_' + locale] || product[field]) || '');
-}
-function productAsset(value, locale) {
-    value = String(value || '').replace(/\\/g, '/');
-    if (/^https:\/\//i.test(value) || value.charAt(0) === '/') return value;
-    return (locale === 'en' ? '' : '../') + value.replace(/^\/+|^\.\.\//g, '');
-}
-
 async function fetchText(url) {
     const response = await fetch(url, { redirect: 'manual', headers: { 'user-agent': 'Longxiang-Stage2C-SSR-Audit/1.0' }, signal: AbortSignal.timeout(20000) });
     return { status: response.status, headers: response.headers, body: await response.text() };
@@ -97,7 +85,7 @@ function inspectContentPage(path, html) {
     if (count(main, /<h[23]\b/gi) < 1 || count(main, /<(?:a|button)\b/gi) < 1) fail(path, 'key SSR body headings or action missing');
     const hero = (html.match(/<[^>]+class=["'][^"']*\b(?:hero-bg|page-hero)\b[^"']*["'][^>]*>/i) || [])[0] || '';
     if (!/background-image\s*:/i.test(hero) || /[?&](?:w|width|q|quality)=/i.test(hero)) fail(path, 'Hero background missing or quality parameters changed');
-    if (/\/solutions\.html$|\/(?:ar|fr|ru)\/solutions\.html$/i.test(new URL(path, base).pathname)) {
+    if (/\/solutions\.html$/i.test(new URL(path, base).pathname)) {
         const actions = (html.match(/<div\b[^>]*class=["'][^"']*\bsolutions-hero-actions\b[^"']*["'][^>]*>([\s\S]*?)<\/div>/i) || [])[1] || '';
         if (!/<a\b/i.test(actions)) fail(path, 'Solutions Hero action missing');
     }
@@ -108,29 +96,33 @@ function inspectCatalog(path, html, parameter) {
     if (!/data-product-ssr=["']catalog["']/i.test(html)) fail(path, 'catalog SSR marker missing');
     const cards = count(html, /class=["'][^"']*\bproduct-card-v2\b/gi);
     if (cards < 1 || cards > 9) fail(path, 'catalog card count ' + cards);
-    if (count(html, /href=["']\/(?:ar\/|fr\/|ru\/)?products\/[^"']+/gi) < cards) fail(path, 'crawlable product links missing');
+    const prefix = localeForRequestPath(new URL(path, base).pathname).pathPrefix;
+    if (count(html, new RegExp('href=["\']' + prefix + '/products/[^"\']+', 'gi')) < cards) fail(path, 'crawlable product links missing');
     if (!/class=["'][^"']*\bproduct-tree-group\b/i.test(html)) fail(path, 'taxonomy tree missing');
     if (parameter) {
         const robots = Array.from(html.matchAll(/<meta\b[^>]*>/gi)).map(function (m) { return attributes(m[0]); }).find(function (a) { return String(a.name || '').toLowerCase() === 'robots'; });
         if (!robots || String(robots.content || '').toLowerCase() !== 'noindex,follow') fail(path, 'parameter catalog robots mismatch');
         const canonical = Array.from(html.matchAll(/<link\b[^>]*>/gi)).map(function (m) { return attributes(m[0]); }).find(function (a) { return String(a.rel || '').toLowerCase() === 'canonical'; });
-        if (!canonical || /[?&]/.test(canonical.href || '') || !/\/(?:ar\/|fr\/|ru\/)?products\.html$/i.test(canonical.href || '')) fail(path, 'parameter catalog canonical is not clean');
+        if (!canonical || /[?&]/.test(canonical.href || '') || new URL(canonical.href, base).pathname !== prefix + '/products.html') fail(path, 'parameter catalog canonical is not clean');
         const alternates = Array.from(html.matchAll(/<link\b[^>]*>/gi)).map(function (m) { return attributes(m[0]); }).filter(function (a) { return String(a.rel || '').toLowerCase() === 'alternate' && a.hreflang; });
         const languages = new Set(alternates.map(function (a) { return String(a.hreflang).toLowerCase(); }));
-        if (alternates.some(function (a) { return /[?&]/.test(a.href || ''); }) || !['en', 'ar', 'fr', 'ru', 'x-default'].every(function (language) { return languages.has(language); })) fail(path, 'parameter catalog hreflang is incomplete or contains query parameters');
+        if (alternates.some(function (a) { return /[?&]/.test(a.href || ''); }) || !locales.map(entry => entry.hreflang).concat('x-default').every(function (language) { return languages.has(language); })) fail(path, 'parameter catalog hreflang is incomplete or contains query parameters');
         summary.parameterCatalogs += 1;
     } else summary.catalogs += 1;
 }
 
-function inspectDetail(path, html) {
+async function inspectDetail(path, html) {
     if (!/data-product-ssr=["']detail["']/i.test(html)) fail(path, 'detail SSR marker missing');
     const heading = (html.match(/<h1\b[^>]*id=["']product-title["'][^>]*>([\s\S]*?)<\/h1>/i) || [])[1] || '';
     if (!text(heading) || /Product Details|Loading/i.test(text(heading))) fail(path, 'product-specific H1 missing');
     const pathname = new URL(path, base).pathname;
-    const locale = localeFromPath(pathname);
+    const locale = localeForRequestPath(pathname).code;
     const identifier = decodeURIComponent((pathname.match(/\/products\/([^/]+)\/?$/i) || [])[1] || '');
-    const product = productsByIdentifier.get(identifier);
-    const expectedView = product && productPresentation.presentDetail({ locale, product, products: publicProducts, contentBlock: productContentBlock, contentVersion: productContentBlock && productContentBlock.version || 0 });
+    const response = await fetchText(base + '/api/products/' + encodeURIComponent(identifier) + '?locale=' + locale);
+    if (response.status !== 200) throw new Error('产品详情接口返回 HTTP ' + response.status);
+    const product = JSON.parse(response.body).data;
+    const contentBlock = contentByLocale.get(locale);
+    const expectedView = product && productPresentation.presentDetail({ locale, product, contentBlock, contentVersion: contentBlock.version });
     if (!product) fail(path, 'snapshot product mapping missing for ' + identifier);
     else if (text(heading) !== expectedView.hero.title) fail(path, 'H1 does not match URL product');
     const image = (html.match(/<img\b[^>]*id=["']main-product-image["'][^>]*>/i) || [])[0] || '';
@@ -139,8 +131,13 @@ function inspectDetail(path, html) {
     if (expectedView && imageAttrs.src !== expectedView.image.src) fail(path, 'main image does not match URL product');
     const galleryLayout = (html.match(/<div\b[^>]*class=["'][^"']*\bproduct-gallery-layout\b[^"']*["'][^>]*>/i) || [])[0] || '';
     const galleryAttrs = attributes(galleryLayout);
-    if (galleryAttrs['data-gallery-state'] !== 'single') fail(path, 'single-image production product has a non-single gallery state');
-    if (count(html, /data-product-gallery-thumbnail/gi) !== 0 || count(html, /data-product-gallery-step/gi) !== 0 || /class=["'][^"']*\bproduct-gallery-rail\b/i.test(html)) {
+    const imageCount = expectedView && expectedView.images.length;
+    if (galleryAttrs['data-gallery-state'] !== (imageCount > 1 ? 'multiple' : 'single')) fail(path, 'gallery state mismatch');
+    if (imageCount > 1) {
+        if (count(html, /data-product-gallery-thumbnail/gi) !== imageCount || count(html, /data-product-gallery-step/gi) !== 2) {
+            fail(path, 'gallery thumbnails or controls missing');
+        }
+    } else if (count(html, /data-product-gallery-thumbnail/gi) !== 0 || count(html, /data-product-gallery-step/gi) !== 0 || /class=["'][^"']*\bproduct-gallery-rail\b/i.test(html)) {
         fail(path, 'single-image production product exposes gallery controls or an empty rail');
     }
     if (count(html, /<tbody\b[^>]*id=["']specs-body["'][^>]*>[\s\S]*?<tr>/gi) < 1) fail(path, 'specification rows missing');
@@ -157,9 +154,10 @@ async function inspectUrl(url) {
     const response = await fetchText(base + parsed.pathname + parsed.search);
     if (response.status !== 200) { fail(path, 'HTTP ' + response.status); return; }
     inspectShell(path, response.body);
-    if (/^\/(?:ar\/|fr\/|ru\/)?products\.html$/i.test(parsed.pathname)) inspectCatalog(path, response.body, Boolean(parsed.search));
-    else if (/^\/(?:ar\/|fr\/|ru\/)?products\/[^/]+\/?$/i.test(parsed.pathname)) inspectDetail(path, response.body);
-    else if (/^\/(?:ar\/|fr\/|ru\/)?(?:about|solutions|contact)\.html$|^\/$|^\/(?:ar|fr|ru)\/(?:index\.html)?$/i.test(parsed.pathname)) inspectContentPage(path, response.body);
+    const localPath = parsed.pathname.slice(localeForRequestPath(parsed.pathname).pathPrefix.length);
+    if (localPath === '/products.html') inspectCatalog(path, response.body, Boolean(parsed.search));
+    else if (/^\/products\/[^/]+\/?$/.test(localPath)) await inspectDetail(path, response.body);
+    else if (/^\/(?:about|solutions|contact)\.html$|^\/(?:index\.html)?$/.test(localPath)) inspectContentPage(path, response.body);
 }
 
 async function runPool(items) {
@@ -169,25 +167,22 @@ async function runPool(items) {
 }
 
 (async function () {
-    const productsResponse = await fetchText(base + '/api/products');
-    if (productsResponse.status !== 200) throw new Error('Products API HTTP ' + productsResponse.status);
-    publicProducts = JSON.parse(productsResponse.body);
-    if (!Array.isArray(publicProducts) || publicProducts.length !== 38) throw new Error('Expected 38 public products, found ' + (Array.isArray(publicProducts) ? publicProducts.length : 'invalid response'));
-    const contentResponse = await fetchText(base + '/api/content-blocks/product-pages');
-    if (contentResponse.status !== 200) throw new Error('Product content API HTTP ' + contentResponse.status);
-    productContentBlock = JSON.parse(contentResponse.body);
-    publicProducts.forEach(function (product) {
-        [product.slug, product.id].filter(Boolean).forEach(function (identifier) { productsByIdentifier.set(String(identifier), product); });
-    });
+    const inventory = await publicSitemapInventory(base);
+    const expectedCount = Number(option('--expected-count', inventory.expectedCount));
+    for (const { code } of locales) {
+        const response = await fetchText(base + '/api/content-blocks/product-pages?locale=' + code);
+        if (response.status !== 200) throw new Error('产品内容接口返回 HTTP ' + response.status);
+        contentByLocale.set(code, JSON.parse(response.body).data);
+    }
     const sitemap = await fetchText(base + '/sitemap.xml');
     if (sitemap.status !== 200) throw new Error('Sitemap HTTP ' + sitemap.status);
     const urls = sitemapUrls(sitemap.body);
     summary.urls = urls.length;
     if (urls.length !== expectedCount) fail('/sitemap.xml', 'expected ' + expectedCount + ' URLs, found ' + urls.length);
     await runPool(urls);
-    const parameterPaths = ['/products.html?group=switchgear', '/ar/products.html?group=switchgear', '/fr/products.html?group=switchgear', '/ru/products.html?group=switchgear'];
+    const parameterPaths = locales.map(entry => entry.pathPrefix + '/products.html?group=switchgear');
     await runPool(parameterPaths.map(function (path) { return base + path; }));
-    const expectedSummary = { contentPages: 16, catalogs: 4, details: 152, parameterCatalogs: 4 };
+    const expectedSummary = { contentPages: 4 * locales.length, catalogs: locales.length, details: inventory.productPaths.size, parameterCatalogs: locales.length };
     Object.keys(expectedSummary).forEach(function (key) {
         if (summary[key] !== expectedSummary[key]) fail('summary', key + ' expected ' + expectedSummary[key] + ', found ' + summary[key]);
     });

@@ -8,6 +8,7 @@
     return {
         text: {
             "To be updated": "Em breve",
+            "Power": "Energia",
             "Company highlights": "Destaques da empresa",
             "Solution sections": "Seções de soluções",
             "Manufacturing Capability Upgrade": "Ampliação da capacidade de produção",

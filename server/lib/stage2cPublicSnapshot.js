@@ -8,9 +8,10 @@ const { PUBLIC_COMPANY_IDENTITY: IDENTITY } = require('./companyIdentity');
 const PROJECT_ROOT = path.resolve(__dirname, '..', '..');
 const SNAPSHOT_ROOT = path.join(PROJECT_ROOT, '.tmp');
 const FORMAT_VERSION = 1;
-const EXPECTED_PRODUCT_COUNT = 38;
-const EXPECTED_SITEMAP_COUNT = 184;
-const SUPPORTED_LOCALES = Object.freeze(['en', 'ar', 'fr', 'ru']);
+const { loadLocaleConfig, sitemapLocaleEntries, staticPagesForSitemap, localizedProductPath } = require('../../scripts/i18n-page-model');
+const localeConfig = loadLocaleConfig();
+const sitemapLocales = sitemapLocaleEntries(localeConfig);
+const SUPPORTED_LOCALES = Object.freeze(sitemapLocales.map(entry => entry.code));
 const CONTENT_BLOCK_SLUGS = Object.freeze(['global-shell', 'home', 'about-us', 'solutions', 'contact', 'product-pages']);
 const SNAPSHOT_DEFINITIONS = Object.freeze([
     ...CONTENT_BLOCK_SLUGS.map(function (slug) {
@@ -215,7 +216,7 @@ function validateContentBlocks(dataByFile) {
 }
 
 function validateProducts(products) {
-    if (!Array.isArray(products) || products.length !== EXPECTED_PRODUCT_COUNT) throw new Error('Expected 38 public products.');
+    if (!Array.isArray(products) || !products.length) throw new Error('Missing public products.');
     const direct = new Map();
     products.forEach(function (product, productIndex) {
         if (!isPlainObject(product) || !String(product.id || '').trim() || !String(product.slug || '').trim() || !String(product.name || '').trim() ||
@@ -246,22 +247,18 @@ function validateTaxonomy(payload) {
     return categories;
 }
 
-function validateSitemap(xml) {
+function validateSitemap(xml, products) {
     const locations = sitemapLocations(xml);
-    if (locations.length !== EXPECTED_SITEMAP_COUNT) throw new Error('Expected 184 sitemap URLs, got ' + locations.length + '.');
-    if (new Set(locations).size !== locations.length) throw new Error('Sitemap contains duplicate URLs.');
-    const localeCounts = { en: 0, ar: 0, fr: 0, ru: 0 };
-    locations.forEach(function (location) {
-        const url = new URL(location);
-        if (url.origin !== 'https://www.lxenelectric.com') throw new Error('Unexpected sitemap origin: ' + location);
-        if (/\/pt(?:\/|$)/i.test(url.pathname)) throw new Error('Planned pt locale leaked into sitemap.');
-        if (/\/(?:category|categories)(?:\/|$)/i.test(url.pathname)) throw new Error('Category URL leaked into sitemap.');
-        if (url.search || url.hash || /lxelec\.cn/i.test(location)) throw new Error('Invalid sitemap URL: ' + location);
-        const match = /^\/(ar|fr|ru)(?:\/|$)/.exec(url.pathname);
-        localeCounts[match ? match[1] : 'en'] += 1;
+    const expected = new Set(staticPagesForSitemap(localeConfig).map(page => page.path));
+    sitemapLocales.forEach(locale => {
+        products.forEach(product => expected.add(localizedProductPath(encodeURIComponent(product.slug), locale)));
     });
-    Object.keys(localeCounts).forEach(function (locale) {
-        if (localeCounts[locale] !== 46) throw new Error('Sitemap locale coverage mismatch for ' + locale + ': ' + localeCounts[locale]);
+    if (locations.length !== expected.size) throw new Error('Sitemap product or static URL count mismatch.');
+    locations.forEach(location => {
+        const url = new URL(location);
+        if (location !== 'https://www.lxenelectric.com' + url.pathname || !expected.delete(url.pathname)) {
+            throw new Error('Unexpected or duplicate sitemap URL: ' + location);
+        }
     });
     return locations;
 }
@@ -275,7 +272,7 @@ function verifyManifestShape(manifest) {
     const actualEndpoints = Array.isArray(manifest.endpoints) ? manifest.endpoints.slice().sort() : [];
     if (JSON.stringify(expectedEndpoints) !== JSON.stringify(actualEndpoints)) throw new Error('Manifest endpoint allowlist mismatch.');
     if (JSON.stringify(manifest.supportedLocales) !== JSON.stringify(SUPPORTED_LOCALES)) throw new Error('Supported locale manifest mismatch.');
-    if (!manifest.plannedLocales || !manifest.plannedLocales.pt || manifest.plannedLocales.pt.includeInSitemap !== false) throw new Error('Planned pt locale manifest mismatch.');
+    if (JSON.stringify(manifest.plannedLocales) !== JSON.stringify(localeConfig.plannedLocales || {})) throw new Error('Planned locale manifest mismatch.');
     let source;
     try { source = new URL(manifest.sourceBase); } catch (err) { throw new Error('Manifest sourceBase is invalid.'); }
     const productionOrigin = source.protocol === 'https:' && ['www.lxenelectric.com', 'lxenelectric.com'].includes(source.hostname) && !source.port;
@@ -308,10 +305,10 @@ function loadVerifiedSnapshot(directory) {
     validateCompany(dataByFile['company.json']);
     validateProducts(dataByFile['products.json']);
     const categories = validateTaxonomy(dataByFile['product-categories.json']);
-    const locations = validateSitemap(dataByFile['sitemap.xml']);
+    const locations = validateSitemap(dataByFile['sitemap.xml'], dataByFile['products.json']);
     const findings = sensitiveFindings(dataByFile);
     if (findings.length) throw new Error('Sensitive or forbidden snapshot data: ' + findings.join('; '));
-    if (JSON.stringify(manifest.contentVersions) !== JSON.stringify(contentVersions) || manifest.productCount !== EXPECTED_PRODUCT_COUNT || manifest.sitemapUrlCount !== EXPECTED_SITEMAP_COUNT) {
+    if (JSON.stringify(manifest.contentVersions) !== JSON.stringify(contentVersions) || manifest.productCount !== dataByFile['products.json'].length || manifest.sitemapUrlCount !== locations.length) {
         throw new Error('Manifest counts or content versions do not match snapshot data.');
     }
     if (!manifest.sensitiveScan || manifest.sensitiveScan.passed !== true || manifest.sensitiveScan.findingCount !== 0) throw new Error('Manifest sensitive scan status is invalid.');
@@ -323,7 +320,7 @@ function loadVerifiedSnapshot(directory) {
         report: {
             sourceBase: manifest.sourceBase,
             capturedAt: manifest.capturedAt,
-            productCount: EXPECTED_PRODUCT_COUNT,
+            productCount: dataByFile['products.json'].length,
             sitemapUrlCount: locations.length,
             sensitiveFindingCount: 0,
             supportedLocales: SUPPORTED_LOCALES.slice(),

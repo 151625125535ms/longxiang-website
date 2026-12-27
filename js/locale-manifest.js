@@ -6,7 +6,8 @@
             "en",
             "ar",
             "fr",
-            "ru"
+            "ru",
+            "pt"
         ],
         "locales": {
             "en": {
@@ -64,24 +65,23 @@
                 "isPublic": true,
                 "isSelectable": true,
                 "includeInSitemap": true
-            }
-        },
-        "plannedLocales": {
+            },
             "pt": {
-                "state": "editing",
+                "state": "supported",
                 "label": "Portuguese",
                 "nativeLabel": "Português",
                 "htmlLang": "pt",
                 "hreflang": "pt",
                 "dir": "ltr",
                 "pathPrefix": "/pt",
-                "homePath": "/pt/index.html",
+                "homePath": "/pt/",
                 "fallbackLocale": "en",
-                "isPublic": false,
-                "isSelectable": false,
-                "includeInSitemap": false
+                "isPublic": true,
+                "isSelectable": true,
+                "includeInSitemap": true
             }
         },
-        "hash": "bbd086a730511fa9"
+        "plannedLocales": {},
+        "hash": "493178d1be770adf"
     };
 }(window));
