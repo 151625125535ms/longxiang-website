@@ -3,11 +3,11 @@
     var i18n = root && root.LongxiangContentPresentationI18n;
     if (typeof module === 'object' && module.exports) {
         i18n = require('./content-presentation-i18n');
-        module.exports = factory(i18n);
+        module.exports = factory(i18n, require('./i18n/pt'));
     } else if (root) {
-        root.LongxiangContentPagePresentation = factory(i18n);
+        root.LongxiangContentPagePresentation = factory(i18n, root.LongxiangPortuguese || {});
     }
-}(typeof window !== 'undefined' ? window : null, function (i18n) {
+}(typeof window !== 'undefined' ? window : null, function (i18n, pt) {
     'use strict';
 
     if (!i18n) throw new Error('Content presentation i18n dependency is missing');
@@ -53,7 +53,7 @@
         var trimmed = value.trim();
         if (locale === 'fr' && pageSlug === 'solutions' && i18n.FR_SOLUTIONS_TEXT_FALLBACKS[trimmed]) return i18n.FR_SOLUTIONS_TEXT_FALLBACKS[trimmed];
         if (locale === 'ar' && i18n.ARABIC_TEXT_FALLBACKS[trimmed]) return i18n.ARABIC_TEXT_FALLBACKS[trimmed];
-        var pack = i18n.TEXT_FALLBACKS[locale] || {};
+        var pack = (locale === 'pt' ? pt.text : i18n.TEXT_FALLBACKS[locale]) || {};
         return repairFrenchText(pack[trimmed] || value, locale);
     }
 
@@ -73,7 +73,7 @@
         }
         if (!hasValue(value)) value = hasValue(direct) ? direct : '';
         if (Array.isArray(value)) return value.map(function (entry) { return typeof entry === 'string' ? fallbackText(entry, locale, pageSlug) : entry; });
-        var contactPack = pageSlug === 'contact' && (i18n.CONTACT_FIELD_TEXT_FALLBACKS[locale] || {});
+        var contactPack = pageSlug === 'contact' && ((locale === 'pt' ? pt.contact : i18n.CONTACT_FIELD_TEXT_FALLBACKS[locale]) || {});
         var contactFallback = contactPack && contactPack[key] && item.name ? contactPack[key][item.name] : '';
         if (!normalized && contactFallback && (!hasValue(value) || value === direct)) return contactFallback;
         return typeof value === 'string' ? fallbackText(value, locale, pageSlug) : value;
@@ -214,7 +214,7 @@
     function renderSolutions(body, ctx) {
         function anchors(value) {
             if (!value || !value.length) return '';
-            return '<section class="solutions-anchor-bar" aria-label="' + escapeHtml(ctx.isArabic ? 'أقسام الحلول' : 'Solution sections') + '"><div class="container"><div class="solutions-anchor-list">' + value.map(function (item) {
+            return '<section class="solutions-anchor-bar" aria-label="' + escapeHtml(ctx.isArabic ? 'أقسام الحلول' : fallbackText('Solution sections', ctx.locale)) + '"><div class="container"><div class="solutions-anchor-list">' + value.map(function (item) {
                 return '<a href="' + escapeHtml(ctx.href(item.href || '#')) + '">' + escapeHtml(ctx.localized(item, 'label')) + '</a>';
             }).join('') + '</div></div></section>';
         }
@@ -277,9 +277,9 @@
             var videoSrc = ctx.iframe(video.src);
             return '<section class="about-snapshot-section"><div class="container"><div class="about-snapshot-card"><div class="about-snapshot-copy"><span class="section-kicker">' + escapeHtml(ctx.localized(value, 'kicker')) + '</span><h2>' + escapeHtml(ctx.localized(value, 'title')) + '</h2>' + (ctx.localized(value, 'text') ? '<p>' + escapeHtml(ctx.localized(value, 'text')) + '</p>' : '') + (value.body || []).map(function (item) {
                 var field = item && item.companyField ? ' data-company-field="' + escapeHtml(item.companyField) + '"' : '';
-                var text = typeof item === 'string' ? item : ctx.localized(item, 'text');
+                var text = typeof item === 'string' ? fallbackText(item, ctx.locale) : ctx.localized(item, 'text');
                 return '<p' + field + '>' + escapeHtml(text) + '</p>';
-            }).join('') + '</div><div class="about-snapshot-media"><div class="about-inline-video">' + (videoSrc ? '<iframe title="' + escapeHtml(ctx.localized(video, 'title')) + '" data-consent-category="functional" data-consent-src="' + escapeHtml(videoSrc) + '" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>' : '') + '</div><p class="about-video-caption">' + escapeHtml(ctx.localized(video, 'caption')) + '</p></div><div class="about-stats-grid" aria-label="' + escapeHtml(ctx.isArabic ? 'أبرز بيانات الشركة' : 'Company highlights') + '">' + (value.stats || []).map(function (stat) { return '<div class="about-stat"><strong>' + escapeHtml(stat.value || '') + '</strong><span>' + escapeHtml(ctx.localized(stat, 'label')) + '</span></div>'; }).join('') + '</div></div></div></section>';
+            }).join('') + '</div><div class="about-snapshot-media"><div class="about-inline-video">' + (videoSrc ? '<iframe title="' + escapeHtml(ctx.localized(video, 'title')) + '" data-consent-category="functional" data-consent-src="' + escapeHtml(videoSrc) + '" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>' : '') + '</div><p class="about-video-caption">' + escapeHtml(ctx.localized(video, 'caption')) + '</p></div><div class="about-stats-grid" aria-label="' + escapeHtml(ctx.isArabic ? 'أبرز بيانات الشركة' : fallbackText('Company highlights', ctx.locale)) + '">' + (value.stats || []).map(function (stat) { return '<div class="about-stat"><strong>' + escapeHtml(stat.value || '') + '</strong><span>' + escapeHtml(ctx.localized(stat, 'label')) + '</span></div>'; }).join('') + '</div></div></div></section>';
         }
         function values(value) {
             if (!value || !value.length) return '';
@@ -377,7 +377,7 @@
         var applications = body.applications;
         var news = body.news;
         var trust = body.trust;
-        var featureTitle = { en: 'Why Choose Longxiang', ar: 'لماذا Longxiang', fr: 'Pourquoi choisir Longxiang', ru: 'Почему выбирают Longxiang' }[ctx.locale];
+        var featureTitle = { en: 'Why Choose Longxiang', ar: 'لماذا Longxiang', fr: 'Pourquoi choisir Longxiang', pt: 'Por que escolher a Longxiang', ru: 'Почему выбирают Longxiang' }[ctx.locale];
         return {
             productsHeader: body.products ? header(body.products) : '',
             productsButton: body.products ? { label: ctx.localized(body.products, 'allProductsLabel'), href: ctx.href(body.products.allProductsHref || 'products.html') } : null,

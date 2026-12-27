@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const { loadLocaleRegistry } = require('../server/lib/localeRegistry');
-const { PAGE_SHELLS, allLocaleEntries, localizedStaticFile } = require('./i18n-page-model');
+const { PAGE_SHELLS, allLocaleEntries, plannedLocaleEntries, localizedStaticFile } = require('./i18n-page-model');
 
 const PROJECT_ROOT = path.resolve(__dirname, '..');
 const OUTPUT_PATH = path.join(PROJECT_ROOT, 'js', 'locale-manifest.js');
@@ -23,7 +23,7 @@ function manifestScriptTag(hash) {
 function updatePublicShells(config, hash, checkOnly) {
     const expectedTag = manifestScriptTag(hash);
     const changed = [];
-    allLocaleEntries(config).forEach(function (locale) {
+    allLocaleEntries(config).concat(plannedLocaleEntries(config)).forEach(function (locale) {
         PAGE_SHELLS.forEach(function (page) {
             const relativePath = localizedStaticFile(page.file, locale);
             const filePath = path.join(PROJECT_ROOT, relativePath);

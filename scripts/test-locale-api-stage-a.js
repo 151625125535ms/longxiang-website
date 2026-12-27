@@ -17,6 +17,7 @@ const { readPublicProducts } = require('../server/lib/publicProducts');
 const { readPublicContentBlock, compactLocalizedTree, compactLocalizedContentBlock } = require('../server/lib/publicContentBlocks');
 const { readLocalizedProducts, readLocalizedProduct } = require('../server/lib/localizedPublicCatalog');
 const { run: generateManifest } = require('./generate-browser-locale-manifest');
+const { PAGE_SHELLS } = require('./i18n-page-model');
 
 const PROJECT_ROOT = path.resolve(__dirname, '..');
 const PORT = 3315;
@@ -122,7 +123,9 @@ async function main() {
     try {
     const registry = loadLocaleRegistry();
     assert.deepStrictEqual(registry.publicEntries.map(function (entry) { return entry.code; }), ['en', 'ar', 'fr', 'ru']);
-    assert.strictEqual(registry.get('pt').state, 'planned');
+    assert.strictEqual(registry.get('pt').state, 'editing');
+    assert.strictEqual(registry.get('pt').isEditable, true);
+    assert.strictEqual(registry.get('pt').isSelectable, false);
     assert.strictEqual(registry.get('pt').isPublic, false);
     assert.strictEqual(registry.get('pt').includeInSitemap, false);
     assert.throws(function () {
@@ -251,9 +254,21 @@ async function main() {
             assertNoLocalizedKeys(result.json.data, endpoint);
         }
 
-        const planned = await request('/api/products?locale=pt');
-        assert.strictEqual(planned.response.status, 404);
-        assert.strictEqual(planned.json.error.code, 'LOCALE_NOT_AVAILABLE');
+        for (const endpoint of ['/api/products', '/api/products/' + encodeURIComponent(localized[0].slug),
+            '/api/product-categories', '/api/certifications', '/api/content-blocks/home']) {
+            const planned = await request(endpoint + '?locale=pt');
+            assert.strictEqual(planned.response.status, 404, endpoint);
+            assert.strictEqual(planned.json.error.code, 'LOCALE_NOT_AVAILABLE');
+        }
+        for (const pathname of ['/pt', '/pt/', '/%70t/index.html', '/pt/products/example', ...PAGE_SHELLS.map(page => '/pt/' + page.file)]) {
+            const response = await fetch(BASE_URL + pathname, { redirect: 'manual' });
+            assert.strictEqual(response.status, 404, pathname);
+            assert.strictEqual(response.headers.get('x-robots-tag'), 'noindex');
+            assert.doesNotMatch(await response.text(), /lang="pt"|js\/i18n\/pt\.js/);
+        }
+        const sitemap = await fetch(BASE_URL + '/sitemap.xml');
+        assert.strictEqual(sitemap.status, 200);
+        assert.doesNotMatch(await sitemap.text(), /\/pt\/|hreflang="pt"/);
         const invalid = await request('/api/products?locale=xx-invalid');
         assert.strictEqual(invalid.response.status, 400);
         assert.strictEqual(invalid.json.error.code, 'INVALID_LOCALE');

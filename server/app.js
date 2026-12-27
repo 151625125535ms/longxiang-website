@@ -50,6 +50,8 @@ const {
     baseHrefForLocale,
     notFoundShellForRequestPath,
     productDetailRoutePatterns,
+    publicFileRoutes,
+    plannedPathMatcher,
     homeRouteRedirects
 } = require('./lib/i18nRoutes');
 
@@ -353,7 +355,7 @@ function sendLegacyProductRedirect(req, res, next) {
     res.redirect(301, targetPath);
 }
 
-app.get(/^\/(?:ar\/|fr\/|ru\/)?product-detail\.html$/, sendLegacyProductRedirect);
+app.get(publicFileRoutes('product-detail.html').map(exactPathPattern), sendLegacyProductRedirect);
 
 function hasProductFilterQuery(req) {
     return ['group', 'sub', 'search', 'page'].some(function (key) {
@@ -386,7 +388,14 @@ function sendProductListShell(req, res, next) {
     });
 }
 
-app.get(/^\/(?:ar\/|fr\/|ru\/)?products\.html$/, sendProductListShell);
+app.get(publicFileRoutes('products.html').map(exactPathPattern), sendProductListShell);
+
+const isPlannedPath = plannedPathMatcher();
+app.use(function (req, res, next) {
+    if (!isPlannedPath(req.path)) return next();
+    res.setHeader('X-Robots-Tag', 'noindex');
+    return sendNotFoundShell(req, res, next);
+});
 
 app.use(express.static(path.join(__dirname, '..'), {
     maxAge: '7d',

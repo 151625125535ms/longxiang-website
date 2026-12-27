@@ -160,7 +160,7 @@
     }
 
     function t(key) {
-        var pack = UI_TEXT[locale] || UI_TEXT.en;
+        var pack = UI_TEXT[locale] || (locale === 'pt' && window.LongxiangPortuguese && window.LongxiangPortuguese.catalog) || UI_TEXT.en;
         return pack[key] || UI_TEXT.en[key] || '';
     }
 
@@ -616,6 +616,7 @@
                 label: parent.label || parent.group || '',
                 labelAr: parent.labelAr || parent.label || parent.group || '',
                 labelFr: parent.labelFr || '',
+                labelPt: parent.labelPt || '',
                 labelRu: parent.labelRu || '',
                 children: Array.isArray(parent.children) ? parent.children.map(function (child) {
                     return {
@@ -623,6 +624,7 @@
                         label: child.label || child.sub || '',
                         labelAr: child.labelAr || child.label || child.sub || '',
                         labelFr: child.labelFr || '',
+                        labelPt: child.labelPt || '',
                         labelRu: child.labelRu || ''
                     };
                 }).filter(function (child) { return child.sub; }) : []
@@ -652,6 +654,7 @@
                     label: product.groupLabel || group,
                     labelAr: product.groupLabelAr || product.groupLabel || group,
                     labelFr: product.groupLabelFr || '',
+                    labelPt: product.groupLabelPt || '',
                     labelRu: product.groupLabelRu || '',
                     childrenMap: {}
                 };
@@ -663,6 +666,7 @@
                     label: product.subCategoryLabel || product.categoryLabel || sub,
                     labelAr: product.subCategoryLabelAr || product.categoryLabelAr || product.subCategoryLabel || product.categoryLabel || sub,
                     labelFr: product.subCategoryLabelFr || product.categoryLabelFr || '',
+                    labelPt: product.subCategoryLabelPt || product.categoryLabelPt || '',
                     labelRu: product.subCategoryLabelRu || product.categoryLabelRu || ''
                 };
             }
@@ -674,6 +678,7 @@
                 label: item.label,
                 labelAr: item.labelAr,
                 labelFr: item.labelFr,
+                labelPt: item.labelPt,
                 labelRu: item.labelRu,
                 children: Object.keys(item.childrenMap).map(function (sub) { return item.childrenMap[sub]; })
             };

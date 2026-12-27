@@ -11,6 +11,7 @@ const PRODUCT_LABELS = {
     en: 'Products',
     ar: '\u0627\u0644\u0645\u0646\u062a\u062c\u0627\u062a',
     fr: 'Produits',
+    pt: 'Produtos',
     ru: '\u041f\u0440\u043e\u0434\u0443\u043a\u0446\u0438\u044f'
 };
 const TITLE_SUFFIX = 'Henan Longxiang Electric Co., Ltd.';

@@ -4,6 +4,8 @@ const crypto = require('crypto');
 const { loadLocaleRegistry, stableJson } = require('./localeRegistry');
 const {
     CONTENT_SCHEMA_VERSION,
+    OVERLAY_VERSION,
+    applyOverlay,
     buildContentOverlaySnapshot,
     ensureStableArrayIds,
     structureHash,
@@ -770,7 +772,7 @@ function createContentBlock(options) {
     });
 }
 
-function validateContentBlockRevision(options) {
+function activeContentSchema(options) {
     const db = options && options.db;
     if (!db) throw new Error('validateContentBlockRevision requires db');
     if (!overlayLifecycleAvailable(db)) return null;
@@ -795,8 +797,31 @@ function validateContentBlockRevision(options) {
             409
         );
     }
+    return { block, schema, structureHash: currentHash, neutralBody };
+}
+
+function validateContentBlockRevision(options) {
+    const active = activeContentSchema(options);
+    if (!active) return null;
+    const { block, schema, structureHash } = active;
     assertRevisionMatchesSchema(options.revision, schema);
-    return { block, schema, structureHash: currentHash };
+    return { block, schema, structureHash };
+}
+
+// 尚无历史版本的预留语种不能沿用旧版空结构。结构信息只从当前内容读取。
+function prepareContentDraft(options, values) {
+    const { schema, structureHash, neutralBody } = activeContentSchema(options);
+    if (values.base_structure_hash && values.base_structure_hash !== structureHash) {
+        throw new ContentBlockLifecycleError('CONTENT_OVERLAY_REBASE_REQUIRED', '页面结构已变化，请重新核对译文。');
+    }
+    const overlay = Object.keys(values.translation_json).length
+        ? values.translation_json : { overlayVersion: OVERLAY_VERSION, values: {}, replacements: {} };
+    try {
+        applyOverlay(neutralBody, overlay, schema);
+    } catch (_) {
+        throw new ContentBlockLifecycleError('INVALID_CONTENT_OVERLAY', '译文与当前页面的可翻译字段不匹配。', 422);
+    }
+    return { ...values, translation_json: overlay, schema_version: CONTENT_SCHEMA_VERSION, base_structure_hash: structureHash };
 }
 
 function advanceContentBlockLegacyTitle(options) {
@@ -861,6 +886,7 @@ module.exports = {
     overlayLifecycleInitialized,
     createContentBlock,
     updateContentBlock,
+    prepareContentDraft,
     validateContentBlockRevision,
     advanceContentBlockLegacyTitle
 };

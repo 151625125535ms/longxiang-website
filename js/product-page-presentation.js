@@ -5,22 +5,24 @@
     if (typeof module === 'object' && module.exports) {
         content = require('./content-page-presentation');
         i18n = require('./product-presentation-i18n');
-        module.exports = factory(content, i18n);
+        module.exports = factory(content, i18n, require('./i18n/pt'));
     } else if (root) {
-        root.LongxiangProductPagePresentation = factory(content, i18n);
+        root.LongxiangProductPagePresentation = factory(content, i18n, root.LongxiangPortuguese || {});
     }
-}(typeof window !== 'undefined' ? window : null, function (content, i18n) {
+}(typeof window !== 'undefined' ? window : null, function (content, i18n, pt) {
     'use strict';
 
     if (!content || !i18n) throw new Error('Product presentation dependencies are missing');
     var PAGE_SIZE = 9;
     var UI = {
+        pt: pt.catalog,
         en: { viewDetails: 'View Details', priceInquiry: 'Price Inquiry', productsAvailable: 'products available', productsUpdatedSoon: 'Products to be updated.', pageOf: function (p, n) { return 'Page ' + p + ' of ' + n; }, keyword: 'Keyword', noResultsPrefix: 'No results for "', noResultsMiddle: '" in ', noResultsSuffix: '.', updatedSoonSuffix: ' products will be updated soon.', allCategories: 'All Categories', closeCategories: 'Close product categories', productCategories: 'Product Categories', searchPlaceholder: 'Search products by name or model', searchButton: 'Search', currentFilter: 'Current filter:', clearFilters: 'Clear filters', productPagination: 'Product pagination' },
         ar: { viewDetails: 'عرض التفاصيل', priceInquiry: 'استعلام السعر', productsAvailable: 'منتج متاح', productsUpdatedSoon: 'سيتم تحديث المنتجات قريباً.', pageOf: function (p, n) { return 'الصفحة ' + p + ' من ' + n; }, keyword: 'كلمة البحث', noResultsPrefix: 'لا توجد نتائج لـ "', noResultsMiddle: '" ضمن ', noResultsSuffix: '.', updatedSoonSuffix: ' سيتم تحديث المنتجات قريباً.', allCategories: 'جميع الفئات', closeCategories: 'إغلاق فئات المنتجات', productCategories: 'فئات المنتجات', searchPlaceholder: 'ابحث باسم المنتج أو الطراز', searchButton: 'بحث', currentFilter: 'الفلتر الحالي:', clearFilters: 'مسح الفلاتر', productPagination: 'ترقيم صفحات المنتجات' },
         fr: { viewDetails: 'Voir les détails', priceInquiry: 'Demander un prix', productsAvailable: 'produits disponibles', productsUpdatedSoon: 'Les produits seront mis à jour prochainement.', pageOf: function (p, n) { return 'Page ' + p + ' sur ' + n; }, keyword: 'Mot-clé', noResultsPrefix: 'Aucun résultat pour "', noResultsMiddle: '" dans ', noResultsSuffix: '.', updatedSoonSuffix: ' seront mis à jour prochainement.', allCategories: 'Toutes les catégories', closeCategories: 'Fermer les catégories de produits', productCategories: 'Catégories de produits', searchPlaceholder: 'Rechercher par nom ou modèle', searchButton: 'Rechercher', currentFilter: 'Filtre actuel :', clearFilters: 'Effacer les filtres', productPagination: 'Pagination des produits' },
         ru: { viewDetails: 'Подробнее', priceInquiry: 'Запросить цену', productsAvailable: 'товаров доступно', productsUpdatedSoon: 'Продукция будет обновлена в ближайшее время.', pageOf: function (p, n) { return 'Страница ' + p + ' из ' + n; }, keyword: 'Ключевое слово', noResultsPrefix: 'Нет результатов по запросу "', noResultsMiddle: '" в ', noResultsSuffix: '.', updatedSoonSuffix: ' будут обновлены в ближайшее время.', allCategories: 'Все категории', closeCategories: 'Закрыть категории продукции', productCategories: 'Категории продукции', searchPlaceholder: 'Поиск по названию или модели', searchButton: 'Поиск', currentFilter: 'Текущий фильтр:', clearFilters: 'Сбросить фильтры', productPagination: 'Пагинация продукции' }
     };
     var GALLERY_UI = {
+        pt: pt.gallery,
         en: { images: 'Product images', image: 'Image', view: 'View product image', previous: 'Previous image', next: 'Next image' },
         ar: { images: 'صور المنتج', image: 'الصورة', view: 'عرض صورة المنتج', previous: 'الصورة السابقة', next: 'الصورة التالية' },
         fr: { images: 'Images du produit', image: 'Image', view: 'Voir l’image du produit', previous: 'Image précédente', next: 'Image suivante' },
@@ -36,7 +38,7 @@
     }
     function text(value, locale, arabic) {
         if (locale === 'ar') return arabic || i18n.ARABIC_TEXT_FALLBACKS[value] || value;
-        return (i18n.TEXT_FALLBACKS[locale] || {})[value] || value;
+        return ((locale === 'pt' ? pt.text : i18n.TEXT_FALLBACKS[locale]) || {})[value] || value;
     }
     function safeAsset(value, locale) {
         value = String(value || '').trim().replace(/\\/g, '/');
@@ -73,8 +75,8 @@
         if (!Array.isArray(data)) return [];
         return data.map(function (parent) {
             return {
-                group: String(parent.group || ''), label: parent.label || parent.group || '', labelAr: parent.labelAr || parent.label || '', labelFr: parent.labelFr || '', labelRu: parent.labelRu || '',
-                children: (Array.isArray(parent.children) ? parent.children : []).map(function (child) { return { sub: String(child.sub || ''), label: child.label || child.sub || '', labelAr: child.labelAr || child.label || '', labelFr: child.labelFr || '', labelRu: child.labelRu || '' }; }).filter(function (child) { return child.sub; })
+                group: String(parent.group || ''), label: parent.label || parent.group || '', labelAr: parent.labelAr || parent.label || '', labelFr: parent.labelFr || '', labelRu: parent.labelRu || '', labelPt: parent.labelPt || '',
+                children: (Array.isArray(parent.children) ? parent.children : []).map(function (child) { return { sub: String(child.sub || ''), label: child.label || child.sub || '', labelAr: child.labelAr || child.label || '', labelFr: child.labelFr || '', labelRu: child.labelRu || '', labelPt: child.labelPt || '' }; }).filter(function (child) { return child.sub; })
             };
         }).filter(function (parent) { return parent.group; });
     }
@@ -83,9 +85,9 @@
         (products || []).forEach(function (product) {
             var group = product.group || '';
             if (!group) return;
-            if (!groups[group]) groups[group] = { group: group, label: product.groupLabel || group, labelAr: product.groupLabelAr || product.groupLabel || group, labelFr: product.groupLabelFr || '', labelRu: product.groupLabelRu || '', children: {} };
+            if (!groups[group]) groups[group] = { group: group, label: product.groupLabel || group, labelAr: product.groupLabelAr || product.groupLabel || group, labelFr: product.groupLabelFr || '', labelRu: product.groupLabelRu || '', labelPt: product.groupLabelPt || '', children: {} };
             var sub = product.subCategory || product.category || '';
-            if (sub && !groups[group].children[sub]) groups[group].children[sub] = { sub: sub, label: product.subCategoryLabel || product.categoryLabel || sub, labelAr: product.subCategoryLabelAr || product.categoryLabelAr || sub, labelFr: product.subCategoryLabelFr || product.categoryLabelFr || '', labelRu: product.subCategoryLabelRu || product.categoryLabelRu || '' };
+            if (sub && !groups[group].children[sub]) groups[group].children[sub] = { sub: sub, label: product.subCategoryLabel || product.categoryLabel || sub, labelAr: product.subCategoryLabelAr || product.categoryLabelAr || sub, labelFr: product.subCategoryLabelFr || product.categoryLabelFr || '', labelRu: product.subCategoryLabelRu || product.categoryLabelRu || '', labelPt: product.subCategoryLabelPt || product.categoryLabelPt || '' };
         });
         return Object.keys(groups).map(function (key) { var group = groups[key]; group.children = Object.keys(group.children).map(function (sub) { return group.children[sub]; }); return group; });
     }
@@ -171,7 +173,7 @@
         var ui = UI[locale] || UI.en;
         var block = localizeTree(options.contentBlock && options.contentBlock.body || options.contentBlock || {}, locale);
         var empty = keyword ? ui.noResultsPrefix + filter.search.trim() + ui.noResultsMiddle + label + ui.noResultsSuffix : label + ui.updatedSoonSuffix;
-        var summary = list.length ? list.length + ' ' + ui.productsAvailable + (pageCount > 1 ? ' / ' + ui.pageOf(filter.page, pageCount) : '') : ui.productsUpdatedSoon;
+        var summary = list.length ? list.length + ' ' + (list.length === 1 && ui.singleProduct || ui.productsAvailable) + (pageCount > 1 ? ' / ' + ui.pageOf(filter.page, pageCount) : '') : ui.productsUpdatedSoon;
         var current = label + (filter.search ? ' / ' + ui.keyword + ': "' + filter.search + '"' : '') + ' (' + list.length + ')';
         var result = {
             contractVersion: 1, kind: 'catalog', key: '', state: filter,
@@ -200,11 +202,11 @@
     function specLabel(value, locale) {
         value = String(value || '').trim();
         if (locale === 'ar') return i18n.ARABIC_SPEC_LABELS[value] || value;
-        return (i18n.SPEC_LABELS[locale] || {})[value.toUpperCase().replace(/\s+/g, ' ')] || value;
+        return ((locale === 'pt' ? pt.specLabels : i18n.SPEC_LABELS[locale]) || {})[value.toUpperCase().replace(/\s+/g, ' ')] || value;
     }
     function specValue(value, locale) {
         value = String(value || '').trim();
-        return (i18n.SPEC_VALUE_TEXT[locale] || {})[value] || text(value, locale) || value;
+        return ((locale === 'pt' ? pt.specValues : i18n.SPEC_VALUE_TEXT[locale]) || {})[value] || text(value, locale) || value;
     }
     function descriptionHtml(value) {
         var output = [], list = [];
@@ -241,7 +243,7 @@
         return '<div class="form-group"><label for="' + esc(id) + '">' + esc(label) + '</label><input type="' + esc(/^(?:text|email|tel|number)$/.test(field.type) ? field.type : 'text') + '"' + attrs + (localized(field, 'placeholder', locale) ? ' placeholder="' + esc(localized(field, 'placeholder', locale)) + '"' : '') + '></div>';
     }
     function productSupport(section, locale) { return section ? '<h2>' + esc(localized(section, 'title', locale)) + '</h2><div class="export-support-grid">' + (section.items || []).map(function (item) { return '<div><strong>' + esc(localized(item, 'title', locale)) + '</strong><span>' + esc(localized(item, 'text', locale)) + '</span></div>'; }).join('') + '</div>' : ''; }
-    function productFaq(items, labels, locale) { return '<h2>' + esc(localized(labels, 'faqTitle', locale) || 'Product FAQ') + '</h2>' + (items || []).map(function (item) { return '<details><summary>' + esc(localized(item, 'question', locale)) + '</summary><p>' + esc(localized(item, 'answer', locale)) + '</p></details>'; }).join(''); }
+    function productFaq(items, labels, locale) { return '<h2>' + esc(localized(labels, 'faqTitle', locale) || text('Product FAQ', locale)) + '</h2>' + (items || []).map(function (item) { return '<details><summary>' + esc(localized(item, 'question', locale)) + '</summary><p>' + esc(localized(item, 'answer', locale)) + '</p></details>'; }).join(''); }
     function productInquiry(form, product, name, locale) {
         if (!form) return '';
         var fields = (form.fields || []).filter(function (field) { return field && field.name !== 'subject'; });
@@ -309,9 +311,9 @@
         var locale = options.locale || 'en', product = options.product || {}, products = options.products || [];
         var block = localizeTree(options.contentBlock && options.contentBlock.body || options.contentBlock || {}, locale);
         var labels = block.detailLabels || {}, name = localized(product, 'name', locale), desc = localized(product, 'description', locale) || localized(product, 'shortDesc', locale), category = categoryLabel(product, locale);
-        var voltage = firstValue(product.voltages) || findSpec(product, /voltage|kv|v/i);
-        var capacity = firstValue(product.capacities) || findSpec(product, /capacity|power|rated/i);
-        var standard = findSpec(product, /standard|iec|gb/i);
+        var voltage = firstValue(product.voltages) || findSpec(product, locale === 'pt' && pt.summaryLabels ? pt.summaryLabels.voltage : /voltage|kv|v/i);
+        var capacity = firstValue(product.capacities) || findSpec(product, locale === 'pt' && pt.summaryLabels ? pt.summaryLabels.capacity : /capacity|power|rated/i);
+        var standard = findSpec(product, locale === 'pt' && pt.summaryLabels ? pt.summaryLabels.standard : /standard|iec|gb/i);
         var decision = [
             { label: text('Category', locale, 'الفئة'), value: category || text('Power Equipment', locale, 'معدات الطاقة') },
             { label: text('Voltage', locale, 'الجهد'), value: voltage || text('Project-specific', locale, 'حسب المشروع') },
@@ -339,10 +341,10 @@
                 decision: '<div class="product-decision-grid">' + decision.map(function (item) { return '<div><span>' + esc(item.label) + '</span><strong' + rtl(locale) + '>' + esc(item.value) + '</strong></div>'; }).join('') + '</div><button type="button" class="btn btn-primary btn-sm" data-open-inquiry data-product-id="' + esc(product.id || '') + '" data-product-name="' + esc(name) + '">' + esc(text('Request Configuration Quote', locale, 'طلب عرض تكوين')) + '</button>',
                 applications: '<h2>' + esc(text('Application Scenarios', locale, 'سيناريوهات الاستخدام')) + '</h2><div class="product-applications-grid">' + applications.map(function (item) { return '<div><strong>' + esc(item.title) + '</strong><span>' + esc(item.text) + '</span></div>'; }).join('') + '</div>',
                 selection: '<h2>' + esc(text('Selection & Delivery Notes', locale, 'ملاحظات الاختيار والتسليم')) + '</h2><ul class="product-selection-list">' + selection.map(function (item) { return '<li>' + esc(item) + '</li>'; }).join('') + '</ul>',
-                specsTitle: esc(localized(labels, 'specsTitle', locale) || 'Product Parameter'),
+                specsTitle: esc(localized(labels, 'specsTitle', locale) || text('Product Parameter', locale)),
                 specs: specs.map(function (row) { return '<tr><td' + rtl(locale) + '>' + esc(specLabel(row[0], locale)) + '</td><td' + rtl(locale, 'value') + '>' + esc(specValue(row[1], locale)) + '</td></tr>'; }).join(''),
                 support: productSupport(block.detailSupport, locale), faq: productFaq(block.detailFaq, labels, locale), inquiry: productInquiry(block.inquiryForm, product, name, locale),
-                related: related.length ? '<h2>' + esc(localized(labels, 'relatedTitle', locale) || localized(labels, 'relatedProducts', locale) || 'Related Products') + '</h2><div class="product-related-grid">' + related.map(function (item) { var relatedName = localized(item, 'name', locale), relatedDesc = localized(item, 'shortDesc', locale) || localized(item, 'description', locale), image = safeAsset(item.image, locale); return '<article class="product-related-card"><a href="' + esc(productPath(item, locale)) + '"><div class="product-related-image">' + (image ? '<img src="' + esc(image) + '" alt="' + esc(relatedName) + '" loading="lazy" decoding="async" width="320" height="220">' : '') + '</div><div class="product-related-body"><h3' + rtl(locale) + '>' + esc(relatedName) + '</h3><p' + rtl(locale) + '>' + esc(relatedDesc) + '</p></div></a></article>'; }).join('') + '</div>' : ''
+                related: related.length ? '<h2>' + esc(localized(labels, 'relatedTitle', locale) || localized(labels, 'relatedProducts', locale) || text('Related Products', locale)) + '</h2><div class="product-related-grid">' + related.map(function (item) { var relatedName = localized(item, 'name', locale), relatedDesc = localized(item, 'shortDesc', locale) || localized(item, 'description', locale), image = safeAsset(item.image, locale); return '<article class="product-related-card"><a href="' + esc(productPath(item, locale)) + '"><div class="product-related-image">' + (image ? '<img src="' + esc(image) + '" alt="' + esc(relatedName) + '" loading="lazy" decoding="async" width="320" height="220">' : '') + '</div><div class="product-related-body"><h3' + rtl(locale) + '>' + esc(relatedName) + '</h3><p' + rtl(locale) + '>' + esc(relatedDesc) + '</p></div></a></article>'; }).join('') + '</div>' : ''
             },
             bootstrap: { v: 1, kind: 'detail', locale: locale, key: '', productId: product.id || '', contentVersion: options.contentVersion || 0 }
         };

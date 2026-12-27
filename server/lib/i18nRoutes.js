@@ -66,6 +66,24 @@ function productDetailRoutePatterns() {
     });
 }
 
+function publicFileRoutes(file) {
+    return localeEntries().map(function (entry) {
+        return entry.pathPrefix + '/' + file;
+    });
+}
+
+// 预留页面壳也在静态资源根目录下，不能让 express.static 兜底公开它们。
+function plannedPathMatcher(registry = loadLocaleRegistry()) {
+    const prefixes = registry.plannedEntries.map(entry => entry.pathPrefix.toLowerCase()).filter(Boolean);
+    return function (pathname) {
+        let decoded;
+        try { decoded = decodeURIComponent(pathname); }
+        catch (_) { return false; }
+        const normalized = path.posix.normalize('/' + decoded.replace(/\\/g, '/')).toLowerCase();
+        return prefixes.some(prefix => normalized === prefix || normalized.startsWith(prefix + '/'));
+    };
+}
+
 function homeRouteRedirects() {
     return localeEntries().reduce(function (redirects, locale) {
         const aliases = locale.pathPrefix
@@ -85,5 +103,7 @@ module.exports = {
     baseHrefForLocale,
     notFoundShellForRequestPath,
     productDetailRoutePatterns,
+    publicFileRoutes,
+    plannedPathMatcher,
     homeRouteRedirects
 };

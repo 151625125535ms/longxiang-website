@@ -4,6 +4,7 @@ const express = require('express');
 const { getDb } = require('../../lib/db');
 const { loadLocaleRegistry } = require('../../lib/localeRegistry');
 const { createTranslationWriter, TranslationError } = require('../../lib/translationWriter');
+const { ContentBlockLifecycleError } = require('../../lib/contentBlockLifecycle');
 const { sendError } = require('./helpers');
 const { requestActor } = require('./translation-compat');
 
@@ -16,7 +17,7 @@ function writer() {
 }
 
 function routeError(res, next, error) {
-    if (error instanceof TranslationError) {
+    if (error instanceof TranslationError || error instanceof ContentBlockLifecycleError) {
         return sendError(res, error.status, error.code, error.message);
     }
     return next(error);

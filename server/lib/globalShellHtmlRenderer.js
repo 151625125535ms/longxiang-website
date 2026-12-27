@@ -1,14 +1,11 @@
 'use strict';
 
-const HYDRATION_ASSET_VERSION = '20260712-stage2d-entity-graph';
-const HYDRATION_ASSET_VERSION_OVERRIDES = Object.freeze({
-    main: '20260715-locale-api',
-    'content-pages': '20260715-locale-api',
-    education: '20260715-locale-api',
-    'products-list': '20261226-catalog-search',
-    'product-detail': '20260715-locale-api',
-    compare: '20260715-locale-api'
-});
+const pt = require('../../js/i18n/pt');
+const HYDRATION_ASSET_VERSION = '20261227-pt-prep';
+const HYDRATION_ASSET_VERSION_OVERRIDES = Object.freeze(Object.fromEntries([
+    'main', 'content-pages', 'education', 'products-list', 'product-detail', 'compare',
+    'content-page-presentation', 'product-page-presentation'
+].map(name => [name, HYDRATION_ASSET_VERSION])));
 
 function escapeHtml(value) {
     return String(value == null ? '' : value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
@@ -18,6 +15,7 @@ function localized(item, key, locale, fallback) {
     if (!item) return fallback || '';
     const suffix = locale === 'en' ? '' : locale.charAt(0).toUpperCase() + locale.slice(1);
     const value = suffix && item[key + suffix] != null ? item[key + suffix] : item[key];
+    if (locale === 'pt' && typeof value === 'string' && Object.hasOwn(pt.text, value)) return pt.text[value];
     return value == null || value === '' ? (fallback || '') : value;
 }
 
@@ -36,7 +34,7 @@ function localizedHref(href, locale, extra) {
 
 function currentPage(pathname) {
     const clean = String(pathname || '/').split('?')[0].replace(/\/+$/, '');
-    if (/\/(?:ar\/|fr\/|ru\/)?products\/[^/]+$/i.test(clean)) return 'product-detail.html';
+    if (/\/products\/[^/]+$/i.test(clean)) return 'product-detail.html';
     return clean.split('/').pop() || 'index.html';
 }
 
@@ -64,7 +62,7 @@ function navItemHtml(item, locale, pathname) {
     return html + '</div>';
 }
 
-function socialHtml(company) {
+function socialHtml(company, locale) {
     const icons = {
         instagram: '<svg class="social-brand-icon instagram-brand-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect class="instagram-glyph" x="5" y="5" width="14" height="14" rx="4"></rect><circle class="instagram-glyph" cx="12" cy="12" r="3.2"></circle><circle class="instagram-dot" cx="16.8" cy="7.2" r="1.05"></circle></svg>',
         youtube: '<svg class="social-brand-icon youtube-brand-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect class="youtube-back" x="3" y="6.5" width="18" height="11" rx="3.2"></rect><path class="youtube-play" d="M10.4 9.4L15.2 12l-4.8 2.6z"></path></svg>'
@@ -75,7 +73,7 @@ function socialHtml(company) {
         const label = key.charAt(0).toUpperCase() + key.slice(1);
         return '<a class="messenger-link ' + key + (icons[key] ? ' is-icon' : '') + '" href="' + escapeHtml(href) + '" target="_blank" rel="noopener" aria-label="' + label + '" title="' + label + '" data-track-event="click_' + key + '">' + (icons[key] || escapeHtml(label)) + (icons[key] ? '<span class="sr-only">' + label + '</span>' : '') + '</a>';
     }).join('');
-    return links || '<div class="wechat-placeholder"><strong>TikTok / Line / YouTube</strong><span>To be updated</span></div>';
+    return links || '<div class="wechat-placeholder"><strong>TikTok / Line / YouTube</strong><span>' + escapeHtml(locale === 'pt' ? pt.text['To be updated'] : 'To be updated') + '</span></div>';
 }
 
 function footerHtml(body, company, locale) {
@@ -87,7 +85,7 @@ function footerHtml(body, company, locale) {
         '<div class="footer-brand"><a href="' + escapeHtml(localizedHref('index.html', locale)) + '" class="nav-logo"><span class="nav-logo-text">LONG<span>XIANG</span></span></a><p>' + escapeHtml(localized(body.footer || {}, 'text', locale, '')) + '</p></div>' +
         '<div class="footer-contact-item" data-company-contact="email"><span class="icon">&#9993;</span><span class="footer-contact-value">' + escapeHtml(company.email) + '</span></div>' +
         '<div class="footer-contact-item" data-company-contact="address"><span class="icon">&#8982;</span><span class="footer-contact-value">' + escapeHtml(company.address) + '</span></div>' +
-        '<div class="messenger-links" data-communication-links>' + socialHtml(company) + '</div></div>' +
+        '<div class="messenger-links" data-communication-links>' + socialHtml(company, locale) + '</div></div>' +
         '<div class="footer-navigation"><div class="footer-column"><h4>' + escapeHtml(localized(nav, 'quickTitle', locale, '')) + '</h4><div class="footer-links">' + quick + '<button type="button" class="footer-cookie-settings" data-cookie-settings>' + escapeHtml(localized(nav, 'cookieSettingsLabel', locale, '')) + '</button></div></div>' +
         '<div class="footer-column"><h4>' + escapeHtml(localized(nav, 'productsTitle', locale, '')) + '</h4><div class="footer-links">' + products + '</div></div></div>' +
         '<div class="footer-conversion footer-column"><h4>' + escapeHtml(localized(inquiry, 'title', locale, '')) + '</h4><p class="footer-conversion-text">' + escapeHtml(localized(inquiry, 'text', locale, '')) + '</p>' +
@@ -95,8 +93,9 @@ function footerHtml(body, company, locale) {
 }
 
 function versionHydrationScripts(html) {
-    return String(html || '').replace(/(<script\b[^>]*\bsrc=)(["'])(?:\.\.\/|\.\/|\/)?js\/(main|content-pages|education|products-list|product-detail|compare)\.js(?:\?[^"']*)?\2/gi, function (_, prefix, quote, name) {
-        const version = HYDRATION_ASSET_VERSION_OVERRIDES[String(name).toLowerCase()] || HYDRATION_ASSET_VERSION;
+    return String(html || '').replace(/(<script\b[^>]*\bsrc=)(["'])(?:\.\.\/|\.\/|\/)?js\/([a-z0-9-]+)\.js(?:\?[^"']*)?\2/gi, function (match, prefix, quote, name) {
+        if (!Object.hasOwn(HYDRATION_ASSET_VERSION_OVERRIDES, name.toLowerCase())) return match;
+        const version = HYDRATION_ASSET_VERSION_OVERRIDES[name.toLowerCase()];
         return prefix + quote + '/js/' + name + '.js?v=' + version + quote;
     });
 }

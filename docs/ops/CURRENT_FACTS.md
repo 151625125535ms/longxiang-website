@@ -62,7 +62,7 @@
 - 当前支持语言：`en`、`ar`、`fr`、`ru`
 - 当前进入 sitemap 的语言：`en`、`ar`、`fr`、`ru`
 - 当前 planned 语言：`pt`
-- `pt` 当前状态：只在 `plannedLocales` 中预留，`includeInSitemap=false`
+- `pt` 在代码中为 `plannedLocales` 下的 `editing`（内部准备），`includeInSitemap=false`。后台沿用隐藏的翻译版本功能，不增加菜单；预留页面和界面词库不代表业务数据已翻译或已上线。
 - 生产公开读取已使用现有 `en/ar/fr/ru` published revisions；planned `pt` 继续由 locale registry 拒绝公开，不进入公开 API、SSR、语言选择器、sitemap 或 hreflang。
 - 节点 2 本地验收新增 synthetic supported locale，证明 revision 产品、分类、证书、规格、SEO、content block、SSR 数据源和 presentation 不需要新增固定数据库列或 suffix 分支；该测试语言只存在于临时数据库和临时 registry。
 - 本地 SEO/i18n 校验：`node scripts/verify-seo-i18n.js` 通过

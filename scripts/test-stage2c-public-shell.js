@@ -30,17 +30,23 @@ assert(contactBlock && contactBlock.version > 0);
 assert(!/whatsapp/i.test(JSON.stringify(contactBlock)), 'contact block exposes WhatsApp configuration');
 
 const versionedProductScripts = versionHydrationScripts('<script src="../js/products-list.js?v=old"></script><script src="js/product-detail.js"></script><script src="js/education.js?v=old"></script>');
-assert(versionedProductScripts.includes('/js/products-list.js?v=20261226-catalog-search'));
+const unchangedDictionary = '<script src="/js/product-presentation-i18n.js?v=20260711"></script>';
+assert.strictEqual(versionHydrationScripts(unchangedDictionary), unchangedDictionary);
+assert(versionedProductScripts.includes('/js/products-list.js?v=20261227-pt-prep'));
 ['products.html', 'ar/products.html', 'fr/products.html', 'ru/products.html'].forEach(function (file) {
     const html = fs.readFileSync(path.join(root, file), 'utf8');
-    assert(html.includes('products-list.js?v=20261226-catalog-search'), file + ' has stale search code');
+    assert(html.includes('products-list.js?v=20261227-pt-prep'), file + ' has stale search code');
 });
-assert(versionedProductScripts.includes('/js/product-detail.js?v=20260715-locale-api'));
-assert(versionedProductScripts.includes('/js/education.js?v=20260715-locale-api'));
+assert(versionedProductScripts.includes('/js/product-detail.js?v=20261227-pt-prep'));
+assert(versionedProductScripts.includes('/js/education.js?v=20261227-pt-prep'));
+['content-page-presentation', 'product-page-presentation'].forEach(function (name) {
+    const versioned = versionHydrationScripts('<script src="/js/' + name + '.js?v=old"></script>');
+    assert(versioned.includes('/js/' + name + '.js?v=20261227-pt-prep'));
+});
 
 ['product-detail.html', 'ar/product-detail.html', 'fr/product-detail.html', 'ru/product-detail.html'].forEach(function (file) {
     const html = fs.readFileSync(path.join(root, file), 'utf8');
-    assert(html.includes('product-detail.js?v=20260715-locale-api'), file + ' must load the current locale API product detail script');
+    assert(html.includes('product-detail.js?v=20261227-pt-prep'), file + ' must load the current locale API product detail script');
 });
 
 locales.forEach(function ([locale, file, pathname]) {
@@ -58,13 +64,13 @@ locales.forEach(function ([locale, file, pathname]) {
     assert(rendered.includes('class="footer-grid"'));
     assert(rendered.includes('henanlxgj@163.com'));
     assert(rendered.includes('https://www.lxelec.cn/'));
-    assert(rendered.includes('/js/main.js?v=20260715-locale-api'));
-    assert(rendered.includes('/js/content-pages.js?v=20260715-locale-api'));
+    assert(rendered.includes('/js/main.js?v=20261227-pt-prep'));
+    assert(rendered.includes('/js/content-pages.js?v=20261227-pt-prep'));
     const homeLogoPattern = new RegExp('href="' + (locale === 'en' ? '/' : '/' + locale + '/') + '" class="nav-logo"', 'g');
     assert((rendered.match(homeLogoPattern) || []).length >= 2, locale + ' must localize both header and footer logo links');
     const hydrationScripts = Array.from(rendered.matchAll(/src=["']([^"']*js\/(?:main|content-pages)\.js[^"']*)["']/gi)).map(function (match) { return match[1]; });
     assert(hydrationScripts.length >= 2);
-    assert(hydrationScripts.every(function (src) { return src.endsWith('?v=20260715-locale-api'); }));
+    assert(hydrationScripts.every(function (src) { return src.endsWith('?v=20261227-pt-prep'); }));
     forbidden.forEach(function (value) {
         assert(!rendered.toLowerCase().includes(value.toLowerCase()), locale + ' exposed ' + value);
     });

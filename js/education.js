@@ -1,6 +1,7 @@
 (function () {
     'use strict';
 
+    var pt = window.LongxiangPortuguese || {};
     var pageRoot = document.querySelector('[data-education-page]');
     var locale = window.LongxiangI18n && window.LongxiangI18n.currentLocale
         ? window.LongxiangI18n.currentLocale()
@@ -78,6 +79,7 @@
     }
 
     var TEXT_FALLBACKS = {
+        pt: pt.text,
         fr: {
             'Choose a cooperation path that can be shown, operated, and scaled.': 'Choisissez un parcours de coop\u00e9ration visible, exploitable et \u00e9volutif.',
             'Industrial College': 'Institut industriel',
@@ -121,7 +123,7 @@
         if (window.LongxiangI18n && window.LongxiangI18n.localized) {
             var value = window.LongxiangI18n.localized(item, key, locale);
             if (Array.isArray(value) && value.length) {
-                if (locale !== 'ru') return value;
+                if (locale !== 'ru' && locale !== 'pt') return value;
                 return value.map(function (entry) {
                     return typeof entry === 'string' ? (textFallback(entry) || entry) : entry;
                 });
@@ -135,6 +137,7 @@
 
     function t(key) {
         var labelsByLocale = {
+            pt: pt.education,
             en: {
                 pageNav: 'Education page sections',
                 models: 'Models',
@@ -259,6 +262,7 @@
             en: 'Home',
             ar: '\u0627\u0644\u0631\u0626\u064a\u0633\u064a\u0629',
             fr: 'Accueil',
+            pt: 'Início',
             ru: '\u0413\u043b\u0430\u0432\u043d\u0430\u044f'
         }[locale] || 'Home';
     }
@@ -285,7 +289,9 @@
     }
 
     function injectEducationSchema(data) {
-        var supportedSchemaLocales = ['en', 'ar', 'fr', 'ru'];
+        var supportedSchemaLocales = window.LongxiangI18n && window.LongxiangI18n.seoLocales
+            ? window.LongxiangI18n.seoLocales().map(function (entry) { return entry.code; })
+            : ['en'];
         if (supportedSchemaLocales.indexOf(locale) === -1) return;
         var seo = data && data.seo ? data.seo : {};
         var heading = document.querySelector('.education-page-hero h1');

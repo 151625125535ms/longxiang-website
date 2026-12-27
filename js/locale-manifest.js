@@ -68,7 +68,7 @@
         },
         "plannedLocales": {
             "pt": {
-                "state": "planned",
+                "state": "editing",
                 "label": "Portuguese",
                 "nativeLabel": "Português",
                 "htmlLang": "pt",
@@ -82,6 +82,6 @@
                 "includeInSitemap": false
             }
         },
-        "hash": "cd57daf4f6c14bc8"
+        "hash": "bbd086a730511fa9"
     };
 }(window));

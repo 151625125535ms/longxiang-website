@@ -108,9 +108,10 @@ async function main() {
     let browser;
     try {
         await waitForServer(port, child, output);
-        browser = await chromium.launch({ headless: true });
+        browser = await chromium.launch(fs.existsSync(chromium.executablePath()) ? { headless: true } : { headless: true, channel: 'chrome' });
         const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
         page.setDefaultTimeout(15000);
+        await page.route('https://fonts.googleapis.com/**', route => route.fulfill({ contentType: 'text/css', body: '' }));
         const errors = [];
         page.on('pageerror', function (error) { errors.push(error.message); });
         page.on('console', function (message) {
@@ -125,8 +126,10 @@ async function main() {
             page.locator('#btn-login').click()
         ]);
 
-        await page.locator('.nav-group[data-group="products"] .nav-group-toggle').click();
-        await page.locator('a[data-view="translations"]').click();
+        const origin = 'http://127.0.0.1:' + port;
+        assert.strictEqual(await page.locator('[data-view="translations"]').count(), 0, '后台不提供翻译菜单');
+        assert.strictEqual(await page.locator('#view-translations').isVisible(), false);
+        await page.goto(origin + '/admin/index.html#translations');
         await page.locator('#view-translations.active').waitFor();
         await page.locator('[data-translation-locale="ar"]').click();
         const nameField = page.locator('#translation-field-name');
@@ -179,6 +182,23 @@ async function main() {
         await page.locator('.translation-planned-notice').waitFor();
         assert.ok((await page.locator('.translation-planned-notice').textContent()).includes('不会进入前台'));
         assert.strictEqual(await page.locator('[data-translation-locale="pt"] .translation-locale-state').textContent(), '计划中');
+        assert.strictEqual(await nameField.inputValue(), '');
+        await nameField.fill('Produto de demonstração');
+        await page.locator('#translation-field-seo_title').fill('Título de demonstração');
+        await page.locator('#translation-save-draft').click();
+        await page.locator('#translation-version-status').getByText('有未发布草稿').waitFor();
+        await page.reload();
+        await page.locator('[data-translation-locale="pt"]').click();
+        await page.locator('.translation-planned-notice').waitFor();
+        assert.strictEqual(await nameField.inputValue(), 'Produto de demonstração');
+        assert.strictEqual(await page.locator('#translation-field-seo_title').inputValue(), 'Título de demonstração');
+        await page.locator('#translation-publish-draft').click();
+        await confirmDialog(page);
+        await page.locator('#translation-version-status').getByText('已发布').waitFor();
+        assert.strictEqual((await page.request.get(origin + '/api/products?locale=pt')).status(), 404);
+        const en = await page.request.get(origin + '/api/products?locale=en');
+        assert.strictEqual(en.status(), 200);
+        assert.ok(!(await en.text()).includes('Produto de demonstração'));
 
         await page.locator('[data-translation-locale="ar"]').click();
         await page.locator('#translation-field-name').fill('مسودة سيتم حذفها');

@@ -8,6 +8,10 @@
         ? window.LongxiangI18n.currentLocale()
         : (/\/ar\//.test(window.location.pathname.replace(/\\/g, '/')) ? 'ar' : 'en');
     var isArabic = locale === 'ar';
+    var pt = locale === 'pt' && window.LongxiangPortuguese;
+    function compareText(value) {
+        return (pt && pt.text[value]) || value;
+    }
     var assetPrefix = window.LongxiangI18n && window.LongxiangI18n.assetBasePrefix
         ? window.LongxiangI18n.assetBasePrefix(locale)
         : (isArabic ? '../' : '');
@@ -90,17 +94,17 @@
         if (!item) return '';
         if (window.LongxiangI18n && window.LongxiangI18n.localized) {
             var value = window.LongxiangI18n.localized(item, key, locale);
-            if (value && (!isArabic || value !== item[key])) return value;
+            if (value && (!isArabic || value !== item[key])) return compareText(value);
         }
         if (isArabic && item[key + 'Ar']) return item[key + 'Ar'];
         if (isArabic && typeof item[key] === 'string' && ARABIC_TEXT_FALLBACKS[item[key].trim()]) {
             return ARABIC_TEXT_FALLBACKS[item[key].trim()];
         }
-        return item[key] || '';
+        return compareText(item[key]) || '';
     }
 
     function compareLabel(content, key, fallback) {
-        return localized(content && content.table, key) || fallback;
+        return localized(content && content.table, key) || compareText(fallback);
     }
 
     function getCompareContent() {
@@ -134,6 +138,7 @@
     }
 
     function translatedSpecLabel(label) {
+        if (pt) return pt.specLabels[String(label || '').trim().toUpperCase().replace(/\s+/g, ' ')] || label || '';
         if (!isArabic) return label || '';
         label = String(label || '').trim();
         return ARABIC_SPEC_LABELS[label] || label;
@@ -162,7 +167,7 @@
         }).filter(Boolean);
 
         if (!selected.length) {
-            var emptyText = localized(content && content.emptyState, 'text') || (isArabic ? 'اختر المنتجات من القائمة لمقارنة المواصفات.' : 'Select products from the catalog to compare their specifications.');
+            var emptyText = localized(content && content.emptyState, 'text') || compareText(isArabic ? 'اختر المنتجات من القائمة لمقارنة المواصفات.' : 'Select products from the catalog to compare their specifications.');
             container.innerHTML = '<div class="empty-state">' + escapeHtml(emptyText) + '</div>';
             return;
         }
@@ -217,7 +222,7 @@
         fetchProducts().then(function (products) {
             render(products, content);
         }).catch(function () {
-            var errorText = localized(content && content.emptyState, 'errorText') || (isArabic ? 'تعذر تحميل بيانات المقارنة.' : 'Unable to load comparison data.');
+            var errorText = localized(content && content.emptyState, 'errorText') || compareText(isArabic ? 'تعذر تحميل بيانات المقارنة.' : 'Unable to load comparison data.');
             container.innerHTML = '<div class="empty-state">' + escapeHtml(errorText) + '</div>';
         });
     });

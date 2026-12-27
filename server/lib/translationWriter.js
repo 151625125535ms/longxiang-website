@@ -4,6 +4,7 @@ const { loadLocaleRegistry, normalizeCode, stableJson } = require('./localeRegis
 const {
     overlayLifecycleAvailable,
     overlayLifecycleInitialized,
+    prepareContentDraft,
     validateContentBlockRevision,
     advanceContentBlockLegacyTitle,
     ContentBlockLifecycleError
@@ -548,7 +549,10 @@ function createTranslationWriter(options) {
             const sourceValues = draft
                 ? valuesFromRevision(config, draft)
                 : (published ? valuesFromRevision(config, published) : legacyValues(config, base, entry.code));
-            const values = mergeEditableValues(config, sourceValues, input.values || {});
+            let values = mergeEditableValues(config, sourceValues, input.values || {});
+            if (config === ENTITY_CONFIG.content_block && !entry.isPublic && entry.isEditable && overlayLifecycleAvailable(db)) {
+                values = prepareContentDraft({ db, registry, contentBlockId: base.id }, values);
+            }
             const now = Date.now();
             const username = actorName(input.actor);
             let draftId;

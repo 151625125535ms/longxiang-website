@@ -1,6 +1,7 @@
 (function () {
     'use strict';
 
+    var pt = window.LongxiangPortuguese || {};
     var pageRoot = document.querySelector('[data-content-page]');
     if (!pageRoot) return;
 
@@ -401,6 +402,11 @@
             }
         }
     };
+    if (pt.text) {
+        TEXT_FALLBACKS.pt = pt.text;
+        PAGE_TEXT_FALLBACKS.pt = pt.page;
+        CONTACT_FIELD_TEXT_FALLBACKS.pt = pt.contact;
+    }
 
     function camelToSnake(value) {
         return String(value || '').replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase();
@@ -600,7 +606,7 @@
         if (window.LongxiangI18n && window.LongxiangI18n.localized) {
             var value = window.LongxiangI18n.localized(item, key, locale);
             if (Array.isArray(value) && value.length && (!isArabic || value !== item[key])) {
-                if (locale === 'fr' || locale === 'ru') {
+                if (TEXT_FALLBACKS[locale]) {
                     return value.map(function (entry) {
                         return typeof entry === 'string' ? localizedText(entry) : entry;
                     });
@@ -614,7 +620,7 @@
             if (Array.isArray(item[key + '_ar']) && item[key + '_ar'].length) return item[key + '_ar'];
         }
         var list = Array.isArray(item[key]) ? item[key] : [];
-        if (locale === 'fr' || locale === 'ru') {
+        if (TEXT_FALLBACKS[locale]) {
             return list.map(function (entry) {
                 return typeof entry === 'string' ? localizedText(entry) : entry;
             });
@@ -795,6 +801,7 @@
             en: 'Home',
             ar: '\u0627\u0644\u0631\u0626\u064a\u0633\u064a\u0629',
             fr: 'Accueil',
+            pt: 'Início',
             ru: '\u0413\u043b\u0430\u0432\u043d\u0430\u044f'
         }[locale] || 'Home';
     }
@@ -826,7 +833,9 @@
     }
 
     function injectContentPageSchema(title, description, canonicalUrl) {
-        var supportedSchemaLocales = ['en', 'ar', 'fr', 'ru'];
+        var supportedSchemaLocales = window.LongxiangI18n && window.LongxiangI18n.seoLocales
+            ? window.LongxiangI18n.seoLocales().map(function (entry) { return entry.code; })
+            : ['en'];
         var schemaType = contentPageSchemaType();
         if (!schemaType || supportedSchemaLocales.indexOf(locale) === -1 || !canonicalUrl) return;
 
@@ -882,6 +891,14 @@
     }
 
     function defaultSeoForPage() {
+        if (locale === 'pt' && (pageSlug === 'home' || pageSlug === 'product-pages')) {
+            var prefix = pageSlug === 'home' ? 'home' : 'products';
+            return {
+                title: pageTextFallback(prefix + 'SeoTitle'),
+                description: pageTextFallback(prefix + 'SeoDescription'),
+                canonicalPath: pageSlug === 'home' ? '/' : '/products.html'
+            };
+        }
         if (pageSlug === 'home') {
             return {
                 title: isArabic ? '' : 'Transformer & Switchgear Manufacturer | Longxiang',
@@ -896,7 +913,7 @@
                 canonicalPath: isArabic ? '/ar/products.html' : '/products.html'
             };
         }
-        if (pageSlug === 'compare' && (locale === 'fr' || locale === 'ru')) {
+        if (pageSlug === 'compare' && PAGE_TEXT_FALLBACKS[locale]) {
             return {
                 title: pageTextFallback('compareSeoTitle'),
                 description: pageTextFallback('compareSeoDescription'),
@@ -915,7 +932,7 @@
                 canonicalPath: '/certifications.html'
             };
         }
-        if (pageSlug === 'contact' && (locale === 'fr' || locale === 'ru')) {
+        if (pageSlug === 'contact' && PAGE_TEXT_FALLBACKS[locale]) {
             return {
                 title: pageTextFallback('contactSeoTitle'),
                 description: pageTextFallback('contactSeoDescription'),
@@ -1019,7 +1036,7 @@
 
     function renderAnchorBar(anchors) {
         if (!anchors || !anchors.length) return '';
-        return '<section class="solutions-anchor-bar" aria-label="' + (isArabic ? 'أقسام الحلول' : 'Solution sections') + '">' +
+        return '<section class="solutions-anchor-bar" aria-label="' + (isArabic ? 'أقسام الحلول' : escapeHtml(localizedText('Solution sections'))) + '">' +
             '<div class="container"><div class="solutions-anchor-list">' +
             anchors.map(function (anchor) {
                 return '<a href="' + escapeHtml(anchor.href || '#') + '">' + escapeHtml(localized(anchor, 'label')) + '</a>';
@@ -1249,7 +1266,7 @@
             '<div class="about-snapshot-media"><div class="about-inline-video">' +
             (video.src ? '<iframe title="' + escapeHtml(localized(video, 'title')) + '" data-consent-category="functional" data-consent-src="' + escapeHtml(video.src) + '" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>' : '') +
             '</div><p class="about-video-caption">' + escapeHtml(localized(video, 'caption')) + '</p></div>' +
-            '<div class="about-stats-grid" aria-label="' + escapeHtml(isArabic ? 'أبرز بيانات الشركة' : 'Company highlights') + '">' +
+            '<div class="about-stats-grid" aria-label="' + escapeHtml(isArabic ? 'أبرز بيانات الشركة' : localizedText('Company highlights')) + '">' +
             (snapshot.stats || []).map(function (stat) {
                 return '<div class="about-stat"><strong>' + escapeHtml(stat.value || '') + '</strong><span>' + escapeHtml(localized(stat, 'label')) + '</span></div>';
             }).join('') +
@@ -1818,6 +1835,7 @@
             en: 'Why Choose Longxiang',
             ar: 'لماذا Longxiang',
             fr: 'Pourquoi choisir Longxiang',
+            pt: 'Por que escolher a Longxiang',
             ru: 'Почему выбирают Longxiang'
         }[locale] || 'Why Choose Longxiang';
         section.innerHTML = '<div class="container">' +

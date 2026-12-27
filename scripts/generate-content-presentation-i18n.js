@@ -55,7 +55,7 @@ const output = '(function (root, factory) {\n' +
     '}));\n';
 
 if (process.argv.includes('--check')) {
-    const existing = fs.existsSync(outputPath) ? fs.readFileSync(outputPath, 'utf8') : '';
+    const existing = fs.existsSync(outputPath) ? fs.readFileSync(outputPath, 'utf8').replace(/\r\n/g, '\n') : '';
     if (existing !== output) throw new Error('Generated content presentation i18n is out of date');
     console.log('Content presentation i18n is up to date.');
 } else {

@@ -3,6 +3,7 @@
   "supportedLocales": ["en", "ar", "fr", "ru"],
   "plannedLocales": {
     "pt": {
+      "workflowState": "editing",
       "label": "Portuguese",
       "nativeLabel": "Portugu\u00eas",
       "htmlLang": "pt",

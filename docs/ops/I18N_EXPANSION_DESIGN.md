@@ -7,7 +7,7 @@
 - 默认语言：`en`
 - 已启用语言：`en`、`ar`、`fr`、`ru`
 - 已进入 sitemap / hreflang 的语言：`en`、`ar`、`fr`、`ru`
-- planned 语言：`pt`
+- 预留语言：`pt`（工作流状态为 `editing`）
 - `pt` 只允许存在于 `plannedLocales`，且 `includeInSitemap=false`
 
 当前策略：
@@ -16,7 +16,7 @@
 - 阿拉伯语继续使用 `/ar/` 前缀，例如 `/ar/products.html`、`/ar/products/{id}`。
 - 法语继续使用 `/fr/` 前缀，例如 `/fr/products.html`、`/fr/products/{id}`。
 - 俄语继续使用 `/ru/` 前缀，例如 `/ru/products.html`、`/ru/products/{id}`。
-- 葡萄牙语 `pt` 仍为 planned，不进入语言选择器、sitemap、hreflang、正式页面路由或公开产品详情路由。
+- 葡萄牙语 `pt` 仅供内部准备，不进入语言选择器、sitemap、hreflang、正式页面路由或公开产品详情路由。
 
 ## 语言配置字段
 
@@ -41,6 +41,7 @@
   "supportedLocales": ["en", "ar", "fr", "ru"],
   "plannedLocales": {
     "pt": {
+      "workflowState": "editing",
       "pathPrefix": "/pt",
       "includeInSitemap": false
     }
@@ -73,7 +74,7 @@
 - 旧产品、分类、证书和内容块表单继续保持“保存即上线”，但必须在原事务内通过兼容适配器同步 published revision。
 - `product_specs.spec_code` 是不可随排序或翻译变化的稳定行身份。无法可靠识别的历史规格由 backfill 报告阻断，不根据相近规格猜测。
 - 后台“翻译版本”工作台从 locale registry 动态生成语言标签，可按单一语言保存草稿、发布和恢复历史版本。
-- `pt` 可以准备内部草稿或内部发布版本，但其 planned 状态不变；公开 API、前台语言选择器、sitemap、hreflang 和正式路由仍拒绝 `pt`。
+- `pt` 复用现有翻译版本机制，不给日常运维新增菜单、工作台或字段。内部版本不会启用语言。页面内容译文须匹配当前结构；若已有草稿或未公开语言的内部发布版本，结构调整前须先处理相关版本。
 - content block 的 Fr/Ru Patch 和 overlay 迁移仍属于阶段 C；阶段 B 只建立 revision 容器，不改变现有公开合并逻辑。
 
 ### backfill 与回滚边界
@@ -159,7 +160,7 @@ C1 的本地验收使用 SQLite 在线备份生成临时副本，连续验证 dr
 
 ## pt planned 边界
 
-- 不创建正式 `/pt/` 公开页面目录作为上线入口。
+- `pt/` 下的 10 个页面壳为内部预留。只有葡语页面引用 `js/i18n/pt.js`，服务端渲染共用这份词库。服务端在静态文件处理前拦截预留路径，返回 404 和 `X-Robots-Tag: noindex`。
 - 不把 `pt` 加入 `supportedLocales`。
 - 不把 `pt` 加入前台语言选择器。
 - 不让 `pt` 进入 sitemap URL、sitemap alternate、页面 hreflang 或 `x-default`。
@@ -170,7 +171,7 @@ C1 的本地验收使用 SQLite 在线备份生成临时副本，连续验证 dr
 
 1. 先在 `plannedLocales` 中增加语言配置，并保持 `includeInSitemap=false`。
 2. 准备页面壳、静态 SEO fallback、前台运行时文案、后台字段或翻译管理方案。
-3. 补齐产品详情页、内容页、404、语言选择器和后台入口的运行时支持。
+3. 补齐产品详情页、内容页和 404；复用现有后台和语言配置，不为单一语言另设入口。
 4. 运行 `node scripts/verify-seo-i18n.js`，确认 planned 语言不会进入公开索引链路。
 5. 需要正式启用时，再把语言移入 `supportedLocales` 和 `locales`，并同步验证 canonical、alternate、x-default、sitemap、noindex/index、前台路径和产品详情路由。
 6. sitemap 验证通过后，再生成 sitemap 并提交 Google Search Console / Bing Webmaster Tools。
@@ -178,6 +179,7 @@ C1 的本地验收使用 SQLite 在线备份生成临时副本，连续验证 dr
 ## 验证命令
 
 ```powershell
+npm run test:pt-preparation
 node --check scripts/export-i18n-content-template.js
 node --check scripts/import-fr-content-filled.js
 node --check scripts/verify-seo-i18n.js

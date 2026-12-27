@@ -66,6 +66,7 @@ const HOME_LABELS = Object.freeze({
     en: 'Home',
     ar: '\u0627\u0644\u0631\u0626\u064a\u0633\u064a\u0629',
     fr: 'Accueil',
+    pt: 'Início',
     ru: '\u0413\u043b\u0430\u0432\u043d\u0430\u044f'
 });
 

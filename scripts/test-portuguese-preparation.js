@@ -1,0 +1,221 @@
+'use strict';
+
+// 测试专用：浏览器中的预览全部由 Playwright 提供，不注册站点路由，不连接生产库。
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const Database = require('better-sqlite3');
+const { chromium } = require('@playwright/test');
+const { PAGE_SHELLS } = require('./i18n-page-model');
+const { loadLocaleRegistry } = require('../server/lib/localeRegistry');
+const { createTranslationWriter } = require('../server/lib/translationWriter');
+const { createContentBlock } = require('../server/lib/contentBlockLifecycle');
+const { renderProductListHtml } = require('../server/lib/productListHtmlRenderer');
+const { renderProductDetailBodyHtml } = require('../server/lib/productDetailHtmlRenderer');
+const { renderContentPageHtml } = require('../server/lib/contentPageHtmlRenderer');
+const { renderGlobalShellHtml } = require('../server/lib/globalShellHtmlRenderer');
+const { CONTENT_BLOCK_SEEDS } = require('../server/lib/contentBlockSeeds');
+const { plannedPathMatcher, publicFileRoutes } = require('../server/lib/i18nRoutes');
+const { createPublicTranslationReadAdapter } = require('../server/lib/publicTranslationReadAdapter');
+
+const root = path.resolve(__dirname, '..');
+const registry = loadLocaleRegistry();
+const read = file => fs.readFileSync(path.join(root, file), 'utf8');
+const pt = registry.get('pt');
+
+function verifyBoundaries() {
+    assert.equal(pt.state, 'editing');
+    assert.equal(pt.isEditable, true);
+    assert.equal(pt.isPublic, false);
+    assert.equal(pt.isSelectable, false);
+    assert.equal(pt.includeInSitemap, false);
+    assert.deepEqual(registry.publicEntries.map(entry => entry.code), ['en', 'ar', 'fr', 'ru']);
+    assert(!publicFileRoutes('products.html').includes('/pt/products.html'));
+    const planned = plannedPathMatcher();
+    for (const route of ['/pt', '/pt/', '/PT/about.html', '/%70t/index.html', '//pt//contact.html', '/pt/products/item']) {
+        assert(planned(route), route);
+    }
+    assert(!planned('/pt-other/index.html'));
+    for (const { file } of PAGE_SHELLS) {
+        const html = read('pt/' + file);
+        assert.match(html, /<html lang="pt" dir="ltr">/);
+        assert.match(html, /name="robots" content="noindex/);
+        assert(html.includes('/js/i18n/pt.js?'));
+        assert.match(html, /<title>[^<]+<\/title>/);
+        assert(!/hreflang=|Loading |Search products|Back to top/.test(html), file);
+        assert(html.includes('/js/locale-manifest.js?v=' + registry.hash));
+        for (const entry of registry.publicEntries) {
+            const live = read(path.join(entry.code === 'en' ? '' : entry.code, file));
+            assert.doesNotMatch(live, /hreflang="pt"|href="\/pt\/|js\/i18n\/pt\.js/);
+        }
+    }
+}
+
+function verifyWriter() {
+    const db = new Database(':memory:');
+    try {
+        db.exec(read('server/db/schema.sql'));
+        require('../server/db/migrations').runMigrations(db);
+        db.exec("INSERT INTO categories(id,type,slug,name_en) VALUES (1,'product','example','Example')");
+        db.exec("INSERT INTO categories(id,type,parent_id,slug,name_en) VALUES (2,'product',1,'child','Child')");
+        db.exec("INSERT INTO products(id, category_id, legacy_id, slug, name_en, status, version) VALUES (1, 2, 'p1', 'p1', 'Example', 'published', 1)");
+        db.exec("INSERT INTO product_specs(id, product_id, spec_key, spec_value, spec_code) VALUES (1, 1, 'Model', 'A1', 'model')");
+        db.exec("INSERT INTO certifications(id,name_en) VALUES (1,'Example')");
+        const writer = createTranslationWriter({ db, registry });
+        for (const entityType of ['product', 'category', 'certification']) {
+            const request = { entityType, entityId: 1, locale: 'pt' };
+            const before = writer.getState(request);
+            assert.equal(before.draft, null);
+            const change = { ...request, values: { name: 'Exemplo' }, expectedVersion: 0 };
+            if (entityType === 'product') {
+                assert.equal(before.specs[0].specValue, 'A1');
+                change.specValues = [{ productSpecId: 1, label: 'Modelo', valueText: 'A1' }];
+            }
+            const saved = writer.saveDraft(change);
+            assert.equal(saved.draft.values.name, 'Exemplo');
+            const state = writer.publishDraft({ ...request, expectedDraftVersion: saved.draft.version, expectedPublishedRevisionId: null });
+            assert.equal(state.published.values.name, 'Exemplo');
+            if (entityType === 'product') assert.equal(state.published.specValues[0].label, 'Modelo');
+            assert.equal(state.locale.isPublic, false);
+        }
+        const block = createContentBlock({ db, seed: {
+            slug: 'home', title_en: 'Home',
+            body_json: { hero: { title: 'Welcome', href: 'products.html' }, cards: [{ title: 'Card A' }, { title: 'Card B' }] }
+        } });
+        const request = { entityType: 'content_block', entityId: block.after.id, locale: 'pt' };
+        const overlay = { overlayVersion: 1, values: { '/hero/title': 'Boas-vindas' }, replacements: {} };
+        const save = { ...request, expectedVersion: 0, values: { title: 'Início', translation_json: overlay } };
+        assert.throws(() => writer.saveDraft({ ...save, values: { translation_json: {
+            ...overlay, values: { '/hero/href': 'invalid' }
+        } } }), { code: 'INVALID_CONTENT_OVERLAY' });
+        assert.equal(writer.getState(request).draft, null);
+        const { draft } = writer.saveDraft(save);
+        assert.equal(draft.values.base_structure_hash, block.schema.baseStructureHash);
+        assert.throws(() => writer.saveDraft(save), { code: 'VERSION_CONFLICT' });
+        const result = writer.publishDraft({ ...request, expectedDraftVersion: draft.version, expectedPublishedRevisionId: null });
+        assert.deepEqual(result.published.values.translation_json, overlay);
+        assert.equal(writer.getState({ ...request, locale: 'en' }).published.values.title, 'Home');
+        assert.equal(db.prepare('SELECT body_json FROM content_blocks WHERE id=?').get(block.after.id).body_json, block.after.body_json);
+        const legacy = createPublicTranslationReadAdapter({ db, registry, source: 'legacy' });
+        assert.throws(() => legacy.readLocalizedContentBlock('home', 'pt'), { code: 'LOCALE_NOT_PUBLIC' });
+        assert.equal(db.prepare('SELECT name_en FROM products WHERE id = 1').get().name_en, 'Example');
+        const listed = legacy.readLocalizedProducts('en');
+        assert.equal(listed.length, 1);
+        assert.equal(listed[0].name, 'Example');
+        assert(!JSON.stringify(listed).includes('Exemplo'));
+        const revision = createPublicTranslationReadAdapter({ db, registry, source: 'revision' });
+        assert.throws(() => revision.readLocalizedContentBlock('home', 'pt'), { code: 'LOCALE_NOT_PUBLIC' });
+    } finally {
+        db.close();
+    }
+}
+
+const blocks = Object.fromEntries(CONTENT_BLOCK_SEEDS.map(s => [s.slug, { slug: s.slug, body: s.body_json, version: 1 }]));
+blocks.education = { slug: 'education', version: 1, body: {
+    hero: { title: 'Parcerias educacionais', subtitle: 'Formação prática' }, sections: [], cta: { title: 'Contato' }
+} };
+const products = [{
+    id: 'p1', slug: 'p1', name: 'Equipamento de demonstração', description: 'Produto de exemplo',
+    image: 'assets/a.webp', images: ['assets/a.webp', 'assets/b.webp'], group: 'transformer', category: 'dry',
+    groupLabel: 'Transformadores', categoryLabel: 'Exemplo', specs: [['Model', 'A1'], ['Rated voltage', 'B2']]
+}];
+const taxonomy = [{ group: 'transformer', label: 'Transformadores', children: [] }];
+const pages = { 'index.html': 'home', 'about.html': 'about-us', 'contact.html': 'contact', 'solutions.html': 'solutions' };
+const api = {
+    '/api/products': products, '/api/products/p1': products[0], '/api/product-categories': taxonomy, '/api/company': {},
+    '/api/certifications': [{ id: 1, name: 'Exemplo', category: 'example', image: 'assets/a.webp' }]
+};
+function preview(file) {
+    let html = read('pt/' + file);
+    const options = { locale: 'pt', products, taxonomy, contentBlock: blocks['product-pages'] };
+    if (file === 'products.html') html = renderProductListHtml(html, { ...options, query: {}, requireSeoSchema: true });
+    if (file === 'product-detail.html') html = renderProductDetailBodyHtml(html, { ...options, product: products[0] });
+    const slug = pages[file];
+    if (slug) html = renderContentPageHtml(html, { locale: 'pt', slug, block: blocks[slug] });
+    return renderGlobalShellHtml(html, { locale: 'pt', pathname: '/pt/' + file, shell: blocks['global-shell'], company: {} });
+}
+
+async function verifyPreview() {
+    const manifest = registry.browserManifest();
+    // 仅在测试浏览器内模拟已加载葡语，实际配置及开发服务器不变。
+    manifest.locales.pt = manifest.plannedLocales.pt;
+    manifest.supportedLocales.push('pt');
+    manifest.plannedLocales = {};
+    const html = new Map(PAGE_SHELLS.map(({ file }) => ['/pt/' + file, preview(file)]));
+    const browser = await chromium.launch(fs.existsSync(chromium.executablePath()) ? {} : { channel: 'chrome' });
+    try {
+        const page = await browser.newPage();
+        page.setDefaultTimeout(5000);
+        const errors = [];
+        page.on('pageerror', error => errors.push(error.message));
+        await page.route('**/*', route => {
+            const { origin, pathname, searchParams } = new URL(route.request().url());
+            if (origin !== 'https://preview.test') return route.fulfill({ body: '' });
+            if (html.has(pathname)) return route.fulfill({ contentType: 'text/html', body: html.get(pathname) });
+            if (pathname === '/js/locale-manifest.js') return route.fulfill({
+                contentType: 'application/javascript', body: 'window.LONGXIANG_LOCALE_MANIFEST=' + JSON.stringify(manifest)
+            });
+            if (/^\/js\/(?:i18n\/)?[\w-]+\.js$/.test(pathname) || pathname === '/css/styles.css') {
+                return route.fulfill({ path: path.join(root, pathname) });
+            }
+            if (pathname.startsWith('/api/')) {
+                const data = api[pathname] || blocks[pathname.replace('/api/content-blocks/', '')];
+                if (!data || (pathname !== '/api/company' && searchParams.get('locale') !== 'pt')) errors.push(pathname);
+                return route.fulfill({ json: { ok: true, data } });
+            }
+            return route.fulfill({ body: '' });
+        });
+
+        for (const width of [1360, 390]) {
+            await page.setViewportSize({ width, height: 844 });
+            for (const { file } of PAGE_SHELLS) {
+                const suffix = file === 'product-detail.html' ? '?id=p1' : file === 'compare.html' ? '?ids=p1' : '';
+                await page.goto('https://preview.test/pt/' + file + suffix, { waitUntil: 'networkidle' });
+                const reject = page.locator('[data-consent-reject]:visible');
+                if (await reject.isVisible()) await reject.click();
+                const message = file + ' / ' + width;
+                assert.equal(await page.evaluate(() => window.LongxiangI18n.currentLocale()), 'pt', message);
+                assert.match(await page.locator('meta[name="robots"]').getAttribute('content'), /noindex/);
+                assert.equal(await page.locator('[data-content-fallback="static"]').count(), 0, message);
+                assert((await page.locator('h1').first().innerText()).trim(), message);
+                assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), message);
+                assert.doesNotMatch(await page.title(), /Not Found|About Longxiang|Contact Longxiang|Solutions|Certificates/);
+                const body = await page.locator('body').innerText();
+                assert.doesNotMatch(body, /Loading |To be updated|The company supports|Browse products/);
+                if (file === 'products.html') {
+                    const field = page.locator('#catalog-search');
+                    assert.equal(await field.getAttribute('placeholder'), 'Buscar por nome ou modelo');
+                    await field.fill('zzzz');
+                    await page.getByText(/Nenhum resultado/).first().waitFor();
+                    await field.fill('demonstração');
+                    await page.locator('.product-card-clickarea').first().waitFor();
+                }
+                if (file === 'product-detail.html') {
+                    await page.locator('[data-product-gallery-step="next"]').click();
+                    assert.equal(await page.locator('[data-product-gallery-current]').textContent(), '2');
+                    const specs = page.locator('#specs-body');
+                    assert.equal(await specs.locator('tr').first().locator('td').first().textContent(), 'Modelo');
+                    assert.match(await specs.innerText(), /TENSÃO NOMINAL\s+B2/i);
+                    const summary = page.locator('.product-decision-grid strong');
+                    assert.equal(await summary.nth(1).textContent(), 'B2');
+                    assert.notEqual(await summary.nth(2).textContent(), 'B2');
+                }
+                if (file === 'compare.html') assert.match(body, /Especificação/);
+                if (file === 'education.html') assert.match(body, /Formação profissional/);
+                if (file === 'certifications.html') assert.match(body, /Exibindo 1 de 1/);
+                if (file === 'contact.html') assert.match(body, /Enviar consulta/);
+                if (file === '404.html') assert.match(body, /Página não encontrada/);
+            }
+        }
+        assert.deepEqual(errors, []);
+    } finally {
+        await browser.close();
+    }
+}
+
+verifyBoundaries();
+verifyWriter();
+verifyPreview().then(() => console.log('葡萄牙语预留检查通过：后台版本、公开隔离、桌面和移动端预览。')).catch(error => {
+    console.error(error);
+    process.exitCode = 1;
+});

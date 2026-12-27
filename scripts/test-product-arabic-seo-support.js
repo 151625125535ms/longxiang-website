@@ -25,32 +25,9 @@ function productColumns(db) {
 
 function createV5Fixture(dbPath) {
     const db = new Database(dbPath);
-    db.exec(`
-        CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at INTEGER NOT NULL);
-        CREATE TABLE products (
-            id INTEGER PRIMARY KEY,
-            legacy_id TEXT,
-            slug TEXT,
-            status TEXT,
-            model TEXT,
-            name_en TEXT,
-            name_ar TEXT,
-            short_desc_ar TEXT,
-            description_ar TEXT,
-            seo_title TEXT,
-            seo_title_fr TEXT,
-            seo_title_ru TEXT,
-            seo_description TEXT,
-            seo_description_fr TEXT,
-            seo_description_ru TEXT,
-            seo_keywords TEXT,
-            seo_keywords_fr TEXT,
-            seo_keywords_ru TEXT,
-            version INTEGER DEFAULT 1,
-            created_at INTEGER,
-            updated_at INTEGER
-        );
-    `);
+    // 后续迁移还需要规格、分类和页面内容表，保留完整关联结构。
+    db.exec(SCHEMA_SQL.replace(/^\s*seo_(title|description|keywords)_ar TEXT,\r?$/gm, ''));
+    assert.ok(!productColumns(db).includes('seo_title_ar'));
     const insertMigration = db.prepare('INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)');
     [2, 3, 4, 5].forEach(function (version) { insertMigration.run(version, 'fixture_' + version, version); });
     db.prepare(`
@@ -65,8 +42,8 @@ function testMigration() {
     const db = createV5Fixture(path.join(dir, 'v5.db'));
     const before = db.prepare('SELECT * FROM products WHERE id = 1').get();
     const first = runMigrations(db);
-    assert.strictEqual(first.applied, 1);
-    assert.strictEqual(first.latest, 6);
+    assert.strictEqual(first.applied, 3);
+    assert.strictEqual(first.latest, 8);
     ['seo_title_ar', 'seo_description_ar', 'seo_keywords_ar'].forEach(function (field) {
         assert.ok(productColumns(db).includes(field), field + ' should be added');
     });
@@ -142,13 +119,15 @@ function testAdminAndCacheContracts() {
     assert.match(adminHtml, /id="field-seo-title-ar"[^>]*dir="rtl"[^>]*lang="ar"/);
     assert.match(adminJs, /function\s+activateProductLanguageTab\s*\(/);
 
-    const expectedVersion = '20260715-locale-api';
+    const expectedVersion = '20261227-pt-prep';
     ['product-detail.html', 'ar/product-detail.html', 'fr/product-detail.html', 'ru/product-detail.html'].forEach(function (relativePath) {
         const source = fs.readFileSync(path.join(ROOT, relativePath), 'utf8');
         assert.ok(source.includes('product-detail.js?v=' + expectedVersion), relativePath + ' cache version mismatch');
     });
     const ptSource = fs.readFileSync(path.join(ROOT, 'pt', 'product-detail.html'), 'utf8');
-    assert.ok(!ptSource.includes(expectedVersion), 'planned pt shell must remain unchanged');
+    assert.ok(ptSource.includes('product-detail.js?v=' + expectedVersion), 'pt shell must match the current product detail version');
+    assert.match(ptSource, /name="robots" content="noindex/);
+    assert.doesNotMatch(ptSource, /hreflang="pt"/);
 }
 
 async function testWalSafeBackup() {

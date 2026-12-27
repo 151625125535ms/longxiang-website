@@ -1,6 +1,7 @@
 (function () {
     'use strict';
 
+    var pt = window.LongxiangPortuguese || {};
     var LOCALE_CONFIG = window.LONGXIANG_LOCALE_MANIFEST || {
         defaultLocale: 'en',
         supportedLocales: ['en'],
@@ -469,6 +470,7 @@
     };
 
     var TEXT_FALLBACKS = {
+        pt: pt.text,
         fr: {
             'Certificates': 'Certificats',
             'Enterprise Qualifications': 'Qualifications de l\u2019entreprise',
@@ -521,6 +523,7 @@
     }
 
     var FORM_TEXT_FALLBACKS = {
+        pt: pt.form,
         fr: {
             enterName: 'Veuillez saisir votre nom.',
             enterEmail: 'Veuillez saisir une adresse e-mail valide.',
@@ -556,7 +559,7 @@
         if (window.LongxiangI18n && window.LongxiangI18n.localized) {
             var localizedValue = window.LongxiangI18n.localized(item, key, locale);
             if (localizedValue) {
-                if ((locale === 'fr' || locale === 'ru') && localizedValue === item[key]) {
+                if (TEXT_FALLBACKS[locale] && localizedValue === item[key]) {
                     return localizeFallback(localizedValue);
                 }
                 return localizedValue;
@@ -740,6 +743,7 @@
 
     function embedConsentText() {
         var localizedFallbacks = {
+            pt: pt.embed,
             fr: {
                 title: 'Consentement fonctionnel requis',
                 intro: 'Les cartes et vidéos de tiers sont bloquées tant que vous n’autorisez pas les cookies fonctionnels.',
@@ -793,6 +797,7 @@
 
     function consentText() {
         var localizedFallbacks = {
+            pt: pt.consent,
             fr: {
                 title: 'Paramètres des cookies',
                 intro: 'Nous utilisons le stockage nécessaire au fonctionnement du site. Les analyses, cartes et vidéos ne sont chargées qu’après votre accord.',
@@ -1077,7 +1082,7 @@
 
         var switcher = document.createElement('label');
         switcher.className = 'language-switcher';
-        switcher.setAttribute('aria-label', isArabic ? 'اختيار اللغة' : 'Choose language');
+        switcher.setAttribute('aria-label', isArabic ? 'اختيار اللغة' : (locale === 'pt' ? 'Escolher idioma' : 'Choose language'));
 
         var select = document.createElement('select');
         select.innerHTML = window.LongxiangI18n.localeEntries().filter(function (entry) {
@@ -1588,7 +1593,7 @@
         if (window.LongxiangI18n && window.LongxiangI18n.localized) {
             var localizedValue = window.LongxiangI18n.localized(section, key, locale);
             if (localizedValue) {
-                if ((locale === 'fr' || locale === 'ru') && localizedValue === section[key]) {
+                if (TEXT_FALLBACKS[locale] && localizedValue === section[key]) {
                     return localizeFallback(localizedValue);
                 }
                 return localizedValue;
@@ -1604,7 +1609,7 @@
         if (window.LongxiangI18n && window.LongxiangI18n.localized) {
             var localizedValue = window.LongxiangI18n.localized(item, 'label', locale);
             if (localizedValue) {
-                if ((locale === 'fr' || locale === 'ru') && localizedValue === item.label) {
+                if (TEXT_FALLBACKS[locale] && localizedValue === item.label) {
                     return localizeFallback(localizedValue);
                 }
                 return localizedValue;
@@ -1850,7 +1855,7 @@
         if (window.LongxiangI18n && window.LongxiangI18n.localized) {
             var value = window.LongxiangI18n.localized(item, field, locale);
             if (value) {
-                if ((locale === 'fr' || locale === 'ru') && item && value === item[field]) {
+                if (TEXT_FALLBACKS[locale] && item && value === item[field]) {
                     return localizeFallback(value);
                 }
                 return value;
@@ -1890,7 +1895,7 @@
             appendQr(container, 'WeChat', company.wechatQr);
             appendQr(container, 'Line', company.lineQr);
             if (!container.children.length) {
-                container.innerHTML = '<div class="wechat-placeholder"><strong>TikTok / Line / YouTube</strong><span>' + (isArabic ? 'سيتم التحديث' : 'To be updated') + '</span></div>';
+                container.innerHTML = '<div class="wechat-placeholder"><strong>TikTok / Line / YouTube</strong><span>' + (isArabic ? 'سيتم التحديث' : escapeHtml(localizeFallback('To be updated'))) + '</span></div>';
             }
         });
 
@@ -2085,7 +2090,7 @@
             '<div class="inquiry-dialog" role="dialog" aria-modal="true" aria-labelledby="inquiry-modal-title">' +
                 '<div class="inquiry-dialog-header">' +
                     '<div><h3 id="inquiry-modal-title">' + shellValue('inquiry', 'modalTitle', '') + '</h3><p>' + shellValue('inquiry', 'modalText', '') + '</p></div>' +
-                    '<button type="button" class="inquiry-dialog-close" aria-label="Close">×</button>' +
+                    '<button type="button" class="inquiry-dialog-close" aria-label="' + escapeHtml(localizeFallback('Close')) + '">×</button>' +
                 '</div>' +
                 '<form class="inquiry-form" data-inquiry-form>' +
                     '<input type="hidden" name="productContext" value="">' +
@@ -2215,7 +2220,7 @@
                 if (form.closest('#inquiry-modal')) setTimeout(closeInquiryModal, 700);
             }).catch(function (err) {
                 var fallbackError = formText('failed', 'Failed to send. Please try again later.', 'فشل الإرسال، يرجى المحاولة لاحقاً.');
-                var localizeGenericError = err.message === 'Submit failed' && (locale === 'fr' || locale === 'ru');
+                var localizeGenericError = err.message === 'Submit failed' && !!FORM_TEXT_FALLBACKS[locale];
                 setFormStatus(form, err.message && !localizeGenericError ? err.message : fallbackError, 'error');
             }).finally(function () {
                 isSubmitting = false;
@@ -2295,12 +2300,14 @@
                     en: 'View Details',
                     ar: 'عرض التفاصيل',
                     fr: 'Voir les détails',
+                    pt: pt.catalog && pt.catalog.viewDetails,
                     ru: 'Подробнее'
                 },
                 priceInquiry: {
                     en: 'Price Inquiry',
                     ar: 'استعلام السعر',
                     fr: 'Demander un prix',
+                    pt: pt.catalog && pt.catalog.priceInquiry,
                     ru: 'Запросить цену'
                 }
             };
@@ -2418,6 +2425,7 @@
         var filtered = [];
 
         var labelPacks = {
+            pt: pt.certifications,
             en: {
                 all: 'All',
                 loadMore: 'Load More',
@@ -2679,7 +2687,7 @@
             renderTabs(certifications);
             applyFilters();
         }).catch(function () {
-            container.innerHTML = '<div class="empty-state">Certification files will be updated soon.</div>';
+            container.innerHTML = '<div class="empty-state">' + escapeHtml(localizeFallback('Certification files will be updated soon.')) + '</div>';
             if (loadMore) loadMore.hidden = true;
         });
     }

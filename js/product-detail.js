@@ -1,6 +1,7 @@
 (function () {
     'use strict';
 
+    var pt = window.LongxiangPortuguese || {};
     var locale = window.LongxiangI18n && window.LongxiangI18n.currentLocale
         ? window.LongxiangI18n.currentLocale()
         : (/\/ar\//.test(window.location.pathname.replace(/\\/g, '/')) ? 'ar' : 'en');
@@ -292,6 +293,11 @@
             'three-phase five-wire': '\u0442\u0440\u0435\u0445\u0444\u0430\u0437\u043d\u0430\u044f \u043f\u044f\u0442\u0438\u043f\u0440\u043e\u0432\u043e\u0434\u043d\u0430\u044f \u0441\u0435\u0442\u044c'
         }
     };
+    if (pt.text) {
+        TEXT_FALLBACKS.pt = pt.text;
+        SPEC_LABELS.pt = pt.specLabels;
+        SPEC_VALUE_TEXT.pt = pt.specValues;
+    }
 
     function getQueryParam(name) {
         return new URLSearchParams(window.location.search).get(name);
@@ -376,11 +382,12 @@
     }
 
     function detailLabel(field, fallback) {
-        return localizedContent(productPageContent.detailLabels, field) || fallback || '';
+        return localizedContent(productPageContent.detailLabels, field) || (locale === 'pt' && textFallback(fallback)) || fallback || '';
     }
 
     function notFoundLabel(field, fallback) {
-        return localizedContent(productPageContent.notFound, field) || fallback || '';
+        var defaults = (locale === 'pt' && pt.missing) || {};
+        return localizedContent(productPageContent.notFound, field) || textFallback(fallback) || fallback || defaults[field] || '';
     }
 
     function normalizeImagePath(path) {
@@ -704,8 +711,8 @@
     function renderDecisionSummary(product, name, categoryLabel) {
         var target = document.querySelector('[data-product-decision-summary]');
         if (!target) return;
-        var voltage = firstValue(product.voltages) || findSpecValue(product, /voltage|kv|v/i);
-        var capacity = firstValue(product.capacities) || findSpecValue(product, /capacity|power|rated/i);
+        var voltage = firstValue(product.voltages) || findSpecValue(product, locale === 'pt' && pt.summaryLabels ? pt.summaryLabels.voltage : /voltage|kv|v/i);
+        var capacity = firstValue(product.capacities) || findSpecValue(product, locale === 'pt' && pt.summaryLabels ? pt.summaryLabels.capacity : /capacity|power|rated/i);
         var items = [
             { label: text('Category', 'الفئة'), value: categoryLabel || text('Power Equipment', 'معدات الطاقة') },
             { label: text('Voltage', 'الجهد'), value: voltage || text('Project-specific', 'حسب المشروع') },
@@ -732,9 +739,9 @@
     function renderSelection(product) {
         var target = document.querySelector('[data-product-selection]');
         if (!target) return;
-        var voltage = firstValue(product.voltages) || findSpecValue(product, /voltage|kv|v/i);
-        var capacity = firstValue(product.capacities) || findSpecValue(product, /capacity|power|rated/i);
-        var standard = findSpecValue(product, /standard|iec|gb/i);
+        var voltage = firstValue(product.voltages) || findSpecValue(product, locale === 'pt' && pt.summaryLabels ? pt.summaryLabels.voltage : /voltage|kv|v/i);
+        var capacity = firstValue(product.capacities) || findSpecValue(product, locale === 'pt' && pt.summaryLabels ? pt.summaryLabels.capacity : /capacity|power|rated/i);
+        var standard = findSpecValue(product, locale === 'pt' && pt.summaryLabels ? pt.summaryLabels.standard : /standard|iec|gb/i);
         var items = [
             text('Confirm the required voltage level, rated capacity, frequency, and installation environment.', 'تأكيد مستوى الجهد والسعة المقننة والتردد وبيئة التركيب.'),
             text('Share the destination country, quantity, project schedule, and whether drawings or technical documents are required.', 'تزويد بلد المشروع والكمية والجدول الزمني وما إذا كانت الرسومات أو المستندات الفنية مطلوبة.'),
