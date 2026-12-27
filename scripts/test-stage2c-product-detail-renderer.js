@@ -33,6 +33,71 @@ assert(view.fragments.specs.includes('Capacité'));
 assert(view.fragments.related.includes('/fr/products/related-product'));
 assert(view.fragments.inquiry.includes('Je demande Produit principal (p-1)'));
 assert(!view.fragments.description.includes('<Product>'));
+
+function summaries(locale, fields) {
+    const detail = presentation.presentDetail({
+        locale, product: { ...product, voltages: [], capacities: [], ...fields },
+        products: [], contentBlock: block, contentVersion: 26
+    });
+    const values = Array.from(detail.fragments.decision.matchAll(/<strong[^>]*>(.*?)<\/strong>/g), m => m[1]);
+    return { voltage: values[1], capacity: values[2], ...detail.fragments };
+}
+
+for (const locale of ['en', 'ar', 'fr', 'ru', 'pt']) {
+    const storage = summaries(locale, { specs: [
+        ['PV Module', '620Wp'], ['Rated Output Power', '2kW'], ['Rated Battery Voltage', '25.6V'],
+        ['Rated Output Voltage', '230Vac'], ['Rated Capacity', '120Ah'], ['Maximum Peak Power', '4kW']
+    ] });
+    assert.strictEqual(storage.voltage, '230Vac');
+    assert.strictEqual(storage.capacity, '120Ah');
+    assert(storage.selection.includes('230Vac') && storage.selection.includes('120Ah'));
+    assert(!/620Wp|2kW|25\.6V/.test(storage.selection));
+    assert(storage.specs.includes('620Wp') && storage.specs.includes('2kW'));
+
+    const compensation = summaries(locale, { voltages: ['10kV', '6kV'], specs: [
+        ['Rated Voltage', '12kV'], ['Long-Term Operating Voltage', '10kV'], ['Rated Frequency', '50Hz']
+    ] });
+    assert.strictEqual(compensation.voltage, '10kV / 6kV');
+    assert(!/12kV|50Hz/.test(compensation.capacity + compensation.selection));
+    assert(compensation.specs.includes('12kV'));
+    const cabinet = summaries(locale, { voltages: ['3kV', '6kV', '7.2kV', '12kV'], specs: [
+        ['Short-Circuit Withstand', '31.5kA'], ['Rated Voltage', '3kV, 6kV, 7.2kV, 12kV'], ['Standards', 'IEC 298']
+    ] });
+    assert.strictEqual(cabinet.voltage, '3kV / 6kV / 7.2kV / 12kV');
+    assert(!cabinet.capacity.includes('kV'));
+    assert(cabinet.selection.includes('IEC 298') && !cabinet.selection.includes('31.5kA'));
+}
+
+const localizedLabels = {
+    ar: ['جهد الخرج المقنن', 'السعة المقننة', 'المعايير'],
+    fr: ['Tension nominale de sortie', 'Capacité nominale', 'Normes'],
+    ru: ['Номинальное выходное напряжение', 'Номинальная ёмкость', 'Стандарты'],
+    pt: ['Tensão nominal de saída', 'Capacidade nominal', 'Normas']
+};
+for (const [locale, [voltage, capacity, standard]] of Object.entries(localizedLabels)) {
+    const result = summaries(locale, { voltages: ['620Wp'], capacities: ['12kV'], specs: [
+        ['Rated Power', '6kW'], ['Voltage Accuracy', '1%'], ['Standby Power', '25W'],
+        [voltage, '230Vac'], [capacity + ' (Ah)', '200Ah'], [standard, 'IEC 60076']
+    ] });
+    assert.strictEqual(result.voltage, '230Vac');
+    assert.strictEqual(result.capacity, '200Ah');
+    assert(result.selection.includes('IEC 60076'));
+}
+const combined = summaries('pt', { specs: [
+    ['Tensão de entrada / saída', 'AC220V 50Hz ±20%'], ['Potência nominal', '7kW']
+] });
+assert.strictEqual(combined.voltage, 'AC220V 50Hz ±20%');
+assert(!combined.capacity.includes('7kW'));
+assert.strictEqual(summaries('pt', { specs: [['Potência nominal', '500 kVA']] }).capacity, '500 kVA');
+const battery = summaries('ru', { specs: [['Rated Capacity', '120Ah'], ['Rated Output Voltage', '230Vac (single-phase)']] });
+assert(battery.decision.includes('Ёмкость батареи'));
+assert(battery.selection.includes('Ёмкость батареи: 120Ah'));
+assert(battery.specs.includes('Номинальная ёмкость батареи'));
+assert(!battery.voltage.includes('single-phase'));
+assert(summaries('ru', { specs: [['Rated Capacity', '500 kVA']] }).specs.includes('Номинальная мощность'));
+assert.strictEqual(summaries('en', { specs: [
+    ['Voltage', '380V'], ['Voltage', '660V'], ['Rated Voltage', '380V / 660V']
+] }).voltage, '380V / 660V');
 const changedProduct = Object.assign({}, product, { categoryLabelFr: 'Catégorie modifiée', voltages: ['35 kV'] });
 assert.notStrictEqual(view.key, presentation.presentDetail({ locale: 'fr', product: changedProduct, products: [changedProduct, related], contentBlock: block, contentVersion: 26 }).key);
 const changedRelated = Object.assign({}, related, { nameFr: 'Associé modifié', image: 'related-new.jpg' });

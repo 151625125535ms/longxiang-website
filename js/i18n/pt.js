@@ -383,12 +383,6 @@
                 requiredVoltageOrCapacity: "Tensão, capacidade ou potência nominal"
             }
         },
-        // 只识别明确的摘要字段，不能把 Rated voltage 的数值错填为容量。
-        summaryLabels: {
-            voltage: /^(?:(?:rated )?voltage|tensão(?: nominal)?)(?:\s*\([kKmM]?V\))?$/i,
-            capacity: /^(?:(?:rated )?(?:capacity|power)|(?:capacidade|potência)(?: nominal)?)(?:\s*\([kKmM]?(?:VA|W|Wh)\))?$/i,
-            standard: /^(?:standards?|normas?)$/i
-        },
         specLabels: {
             "PRODUCT MODEL": "Modelo do produto",
             MODEL: "Modelo",

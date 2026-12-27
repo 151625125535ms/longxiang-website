@@ -23,6 +23,17 @@
     "Submit Inquiry": "إرسال الاستفسار"
   },
   "ARABIC_SPEC_LABELS": {
+    "Rated Output Voltage": "جهد الخرج المقنن",
+    "Rated Output Power": "قدرة الخرج المقننة",
+    "Maximum Peak Power": "قدرة الذروة القصوى",
+    "PV Module": "اللوح الكهروضوئي",
+    "Rated Battery Voltage": "جهد البطارية المقنن",
+    "Battery Voltage": "جهد البطارية",
+    "Energy": "الطاقة",
+    "Long-Term Operating Voltage": "جهد التشغيل المستمر",
+    "Rated Frequency": "التردد المقنن",
+    "Standards": "المعايير",
+    "Protection Rating": "درجة الحماية",
     "Product Model": "طراز المنتج",
     "Model": "الطراز",
     "Core Type": "نوع القلب",
@@ -50,6 +61,16 @@
   },
   "SPEC_LABELS": {
     "fr": {
+      "RATED OUTPUT VOLTAGE": "Tension nominale de sortie",
+      "RATED OUTPUT POWER": "Puissance nominale de sortie",
+      "MAXIMUM PEAK POWER": "Puissance de crête maximale",
+      "PV MODULE": "Module photovoltaïque",
+      "RATED BATTERY VOLTAGE": "Tension nominale de la batterie",
+      "BATTERY VOLTAGE": "Tension de la batterie",
+      "ENERGY": "Énergie",
+      "LONG-TERM OPERATING VOLTAGE": "Tension de service en continu",
+      "RATED FREQUENCY": "Fréquence nominale",
+      "STANDARDS": "Normes",
       "PRODUCT MODEL": "Modèle du produit",
       "MODEL": "Modèle",
       "CORE TYPE": "Type de noyau",
@@ -101,6 +122,18 @@
       "INSTALLATION": "Installation"
     },
     "ru": {
+      "RATED OUTPUT VOLTAGE": "Номинальное выходное напряжение",
+      "RATED OUTPUT POWER": "Номинальная выходная мощность",
+      "MAXIMUM PEAK POWER": "Максимальная пиковая мощность",
+      "PV MODULE": "Фотоэлектрический модуль",
+      "RATED BATTERY VOLTAGE": "Номинальное напряжение батареи",
+      "BATTERY VOLTAGE": "Напряжение батареи",
+      "ENERGY": "Запас энергии",
+      "LONG-TERM OPERATING VOLTAGE": "Длительное рабочее напряжение",
+      "RATED FREQUENCY": "Номинальная частота",
+      "STANDARDS": "Стандарты",
+      "RATED BATTERY CAPACITY": "Номинальная ёмкость батареи",
+      "BATTERY CAPACITY": "Ёмкость батареи",
       "PRODUCT MODEL": "Модель продукта",
       "MODEL": "Модель",
       "CORE TYPE": "Тип сердечника",
@@ -153,7 +186,11 @@
     }
   },
   "SPEC_VALUE_TEXT": {
+    "ar": {
+      "230Vac (single-phase)": "230Vac (أحادي الطور)"
+    },
     "fr": {
+      "230Vac (single-phase)": "230Vac (monophasé)",
       "S(B)H15-M Series (Anti-Short-Circuit)": "Série S(B)H15-M (anti-court-circuit)",
       "Amorphous Alloy": "Alliage amorphe",
       "Three Phase": "Triphasé",
@@ -183,6 +220,7 @@
       "550 x 220 x 1500 mm (L x W x H)": "550 x 220 x 1500 mm (L x l x H)"
     },
     "ru": {
+      "230Vac (single-phase)": "230Vac (однофазный выход)",
       "S(B)H15-M Series (Anti-Short-Circuit)": "Серия S(B)H15-M (стойкость к короткому замыканию)",
       "Amorphous Alloy": "Аморфный сплав",
       "Three Phase": "Трехфазный",
@@ -248,6 +286,8 @@
       "Voltage": "Напряжение",
       "Project-specific": "По требованиям проекта",
       "Capacity": "Мощность",
+      "Battery Capacity": "Ёмкость батареи",
+      "Battery Capacity: ": "Ёмкость батареи: ",
       "Confirm by requirement": "Уточняется по запросу",
       "Request Configuration Quote": "Запросить расчет конфигурации",
       "Application Scenarios": "Сценарии применения",

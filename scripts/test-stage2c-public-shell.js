@@ -31,7 +31,7 @@ assert(contactBlock && contactBlock.version > 0);
 assert(!/whatsapp/i.test(JSON.stringify(contactBlock)), 'contact block exposes WhatsApp configuration');
 
 const versionedProductScripts = versionHydrationScripts('<script src="../js/products-list.js?v=old"></script><script src="js/product-detail.js"></script><script src="js/education.js?v=old"></script>');
-const unchangedDictionary = '<script src="/js/product-presentation-i18n.js?v=20260711"></script>';
+const unchangedDictionary = '<script src="/js/content-presentation-i18n.js?v=20260711"></script>';
 assert.strictEqual(versionHydrationScripts(unchangedDictionary), unchangedDictionary);
 assert(versionedProductScripts.includes('/js/products-list.js?v=20261227-pt-live'));
 ['products.html', 'ar/products.html', 'fr/products.html', 'ru/products.html', 'pt/products.html'].forEach(function (file) {
@@ -40,7 +40,7 @@ assert(versionedProductScripts.includes('/js/products-list.js?v=20261227-pt-live
 });
 assert(versionedProductScripts.includes('/js/product-detail.js?v=20261227-pt-live'));
 assert(versionedProductScripts.includes('/js/education.js?v=20261227-pt-live'));
-['content-page-presentation', 'product-page-presentation'].forEach(function (name) {
+['content-page-presentation', 'product-page-presentation', 'product-presentation-i18n'].forEach(function (name) {
     const versioned = versionHydrationScripts('<script src="/js/' + name + '.js?v=old"></script>');
     assert(versioned.includes('/js/' + name + '.js?v=20261227-pt-live'));
 });

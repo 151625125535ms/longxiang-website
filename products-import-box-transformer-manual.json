@@ -56,7 +56,7 @@
         ["Insulation Level", "Lightning impulse withstand voltage 200kV; power-frequency withstand voltage 85kV"],
         ["Load Switch Rated Current", "630A four-position switch; 300A two-position switch"],
         ["Cooling Method", "Oil immersed self-cooling"],
-        ["Protection Rating", "IP54 for oil tank, IP68 for high-voltage room"],
+        ["Protection Rating", "Oil tank: IP68; high- and low-voltage compartments: IP54"],
         ["Noise Level", "60dB"],
         ["Ambient Temperature", "-40°C to +45°C"],
         ["Altitude", "≤3000m"]

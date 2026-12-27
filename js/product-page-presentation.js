@@ -199,7 +199,10 @@
         if (capacities.length) rows.unshift(['Capacity', capacities.join('/')]);
         return rows;
     }
-    function specLabel(value, locale) {
+    function specLabel(value, locale, spec) {
+        if (locale === 'ru' && /\d\s*Ah\b/i.test(spec) && /^(?:rated )?capacity$/i.test(value)) {
+            value = /^rated/i.test(value) ? 'Rated Battery Capacity' : 'Battery Capacity';
+        }
         value = String(value || '').trim();
         if (locale === 'ar') return i18n.ARABIC_SPEC_LABELS[value] || value;
         return ((locale === 'pt' ? pt.specLabels : i18n.SPEC_LABELS[locale]) || {})[value.toUpperCase().replace(/\s+/g, ' ')] || value;
@@ -222,8 +225,58 @@
         flush();
         return output.join('');
     }
-    function firstValue(values) { return Array.isArray(values) ? values.filter(Boolean).slice(0, 3).join(' / ') : ''; }
-    function findSpec(product, pattern) { var row = (product.specs || []).find(function (item) { return Array.isArray(item) && pattern.test(String(item[0] || '')); }); return row ? row[1] || '' : ''; }
+    // 同一行可能同时含电压和频率。只匹配完整字段名，选项、额定值和范围不叠加。
+    var SUMMARY_LABELS = {
+        voltage: [
+            /^(?:rated (?:ac |working )?voltage|tensão(?: ca)? nominal(?: de serviço)?|tension nominale|номинальное напряжение|الجهد (?:المقنن|الاسمي))$/i,
+            /^(?:voltage|tensão|tension|напряжение|الجهد)$/i,
+            /^(?:(?:rated )?(?:input\s*\/\s*)?output voltage|tensão(?: nominal)? de (?:entrada\s*\/\s*)?saída|tension(?: nominale)? de sortie|(?:номинальное )?выходное напряжение|جهد الخرج(?: المقنن)?)$/i,
+            /^(?:voltage (?:ratio|range|class)|relação de transformação|(?:faixa|classe) de tensão)$/i
+        ],
+        capacity: [
+            /^(?:(?:rated )?capacity (?:range|options)|rated capacity|capacidade nominal|capacité nominale|номинальная [её]мкость|السعة (?:المقننة|الاسمية))$/i,
+            /^(?:(?:faixa|opções) de )?potência(?: nominal)?$/i,
+            /^(?:capacity|capacidade|capacité|[её]мкость|السعة)$/i
+        ],
+        standard: [/^(?:(?:reference )?standards?|normas?(?: de referência)?|normes?|стандарты?|المعيار|المعايير)$/i]
+    };
+
+    function productSummary(product) {
+        var specs = (Array.isArray(product.specs) ? product.specs : []).filter(Array.isArray).map(function (row) {
+            var label = String(row[0] || '').trim().replace(/\s+/g, ' ').replace(/\s*\([km]?(?:v|va|ah|wh)\)$/i, '');
+            return { label: label, value: String(row[1] || '').trim() };
+        });
+        function collect(values, kind) {
+            var unique = new Set();
+            values.forEach(function (raw) {
+                var value = String(raw || '').trim();
+                if (!value) return;
+                var voltage = /\d\s*[km]?v(?:ac|dc)?\b/i.test(value);
+                var capacity = /\d\s*[km]?(?:va|ah|wh)\b/i.test(value);
+                var other = /\d\s*(?:[km]?(?:wp?|a)|hz)\b/i.test(value);
+                if (kind === 'voltage' && !voltage && (capacity || other)) return;
+                if (kind === 'capacity' && !capacity && (voltage || other)) return;
+                unique.add(value);
+            });
+            return Array.from(unique).join(' / ');
+        }
+        function resolve(kind, options) {
+            var value = Array.isArray(options) ? collect(options, kind) : '';
+            if (value) return value;
+            var patterns = SUMMARY_LABELS[kind];
+            for (var i = 0; i < patterns.length; i += 1) {
+                var matches = specs.filter(function (row) {
+                    if (!patterns[i].test(row.label)) return false;
+                    // 葡语 potência 也用于有功功率，只有视在功率可用作变压器容量。
+                    return !/potência/i.test(row.label) || /\d\s*[km]?va\b/i.test(row.value);
+                });
+                value = collect(matches.map(function (row) { return row.value; }), kind);
+                if (value) return value;
+            }
+            return '';
+        }
+        return { voltage: resolve('voltage', product.voltages), capacity: resolve('capacity', product.capacities), standard: resolve('standard') };
+    }
     function categoryLabel(product, locale) { return localized(product, 'subCategoryLabel', locale) || localized(product, 'categoryLabel', locale) || localized(product, 'groupLabel', locale); }
     function applicationItems(product, locale) {
         var group = String(product.group || product.category || '').toLowerCase();
@@ -311,13 +364,13 @@
         var locale = options.locale || 'en', product = options.product || {}, products = options.products || [];
         var block = localizeTree(options.contentBlock && options.contentBlock.body || options.contentBlock || {}, locale);
         var labels = block.detailLabels || {}, name = localized(product, 'name', locale), desc = localized(product, 'description', locale) || localized(product, 'shortDesc', locale), category = categoryLabel(product, locale);
-        var voltage = firstValue(product.voltages) || findSpec(product, locale === 'pt' && pt.summaryLabels ? pt.summaryLabels.voltage : /voltage|kv|v/i);
-        var capacity = firstValue(product.capacities) || findSpec(product, locale === 'pt' && pt.summaryLabels ? pt.summaryLabels.capacity : /capacity|power|rated/i);
-        var standard = findSpec(product, locale === 'pt' && pt.summaryLabels ? pt.summaryLabels.standard : /standard|iec|gb/i);
+        var summary = productSummary(product);
+        var voltage = specValue(summary.voltage, locale), capacity = summary.capacity, standard = summary.standard;
+        var batteryCapacity = locale === 'ru' && /\d\s*Ah\b/i.test(capacity);
         var decision = [
             { label: text('Category', locale, 'الفئة'), value: category || text('Power Equipment', locale, 'معدات الطاقة') },
             { label: text('Voltage', locale, 'الجهد'), value: voltage || text('Project-specific', locale, 'حسب المشروع') },
-            { label: text('Capacity', locale, 'السعة'), value: capacity || text('Confirm by requirement', locale, 'تحدد حسب الطلب') }
+            { label: text(batteryCapacity ? 'Battery Capacity' : 'Capacity', locale, 'السعة'), value: capacity || text('Confirm by requirement', locale, 'تحدد حسب الطلب') }
         ];
         var applications = applicationItems(product, locale);
         var selection = [
@@ -325,7 +378,7 @@
             text('Share the destination country, quantity, project schedule, and whether drawings or technical documents are required.', locale, 'تزويد بلد المشروع والكمية والجدول الزمني وما إذا كانت الرسومات أو المستندات الفنية مطلوبة.'),
             text('Use the inquiry form on this page so the sales and engineering team can reply with a matched configuration.', locale, 'استخدم نموذج الاستفسار في هذه الصفحة ليرد فريق المبيعات والهندسة بتكوين مناسب.')
         ];
-        if (voltage || capacity || standard) selection.unshift([voltage ? text('Voltage: ', locale, 'الجهد: ') + voltage : '', capacity ? text('Capacity: ', locale, 'السعة: ') + capacity : '', standard ? text('Standard: ', locale, 'المعيار: ') + standard : ''].filter(Boolean).join(' | '));
+        if (voltage || capacity || standard) selection.unshift([voltage ? text('Voltage: ', locale, 'الجهد: ') + voltage : '', capacity ? text(batteryCapacity ? 'Battery Capacity: ' : 'Capacity: ', locale, 'السعة: ') + capacity : '', standard ? text('Standard: ', locale, 'المعيار: ') + standard : ''].filter(Boolean).join(' | '));
         var related = relatedProducts(product, products);
         var specs = displaySpecRows(product);
         var images = productImages(product, name, locale);
@@ -342,7 +395,7 @@
                 applications: '<h2>' + esc(text('Application Scenarios', locale, 'سيناريوهات الاستخدام')) + '</h2><div class="product-applications-grid">' + applications.map(function (item) { return '<div><strong>' + esc(item.title) + '</strong><span>' + esc(item.text) + '</span></div>'; }).join('') + '</div>',
                 selection: '<h2>' + esc(text('Selection & Delivery Notes', locale, 'ملاحظات الاختيار والتسليم')) + '</h2><ul class="product-selection-list">' + selection.map(function (item) { return '<li>' + esc(item) + '</li>'; }).join('') + '</ul>',
                 specsTitle: esc(localized(labels, 'specsTitle', locale) || text('Product Parameter', locale)),
-                specs: specs.map(function (row) { return '<tr><td' + rtl(locale) + '>' + esc(specLabel(row[0], locale)) + '</td><td' + rtl(locale, 'value') + '>' + esc(specValue(row[1], locale)) + '</td></tr>'; }).join(''),
+                specs: specs.map(function (row) { return '<tr><td' + rtl(locale) + '>' + esc(specLabel(row[0], locale, row[1])) + '</td><td' + rtl(locale, 'value') + '>' + esc(specValue(row[1], locale)) + '</td></tr>'; }).join(''),
                 support: productSupport(block.detailSupport, locale), faq: productFaq(block.detailFaq, labels, locale), inquiry: productInquiry(block.inquiryForm, product, name, locale),
                 related: related.length ? '<h2>' + esc(localized(labels, 'relatedTitle', locale) || localized(labels, 'relatedProducts', locale) || text('Related Products', locale)) + '</h2><div class="product-related-grid">' + related.map(function (item) { var relatedName = localized(item, 'name', locale), relatedDesc = localized(item, 'shortDesc', locale) || localized(item, 'description', locale), image = safeAsset(item.image, locale); return '<article class="product-related-card"><a href="' + esc(productPath(item, locale)) + '"><div class="product-related-image">' + (image ? '<img src="' + esc(image) + '" alt="' + esc(relatedName) + '" loading="lazy" decoding="async" width="320" height="220">' : '') + '</div><div class="product-related-body"><h3' + rtl(locale) + '>' + esc(relatedName) + '</h3><p' + rtl(locale) + '>' + esc(relatedDesc) + '</p></div></a></article>'; }).join('') + '</div>' : ''
             },

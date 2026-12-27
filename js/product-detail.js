@@ -29,6 +29,17 @@
         'Submit Inquiry': 'إرسال الاستفسار'
     };
     var ARABIC_SPEC_LABELS = {
+        'Rated Output Voltage': 'جهد الخرج المقنن',
+        'Rated Output Power': 'قدرة الخرج المقننة',
+        'Maximum Peak Power': 'قدرة الذروة القصوى',
+        'PV Module': 'اللوح الكهروضوئي',
+        'Rated Battery Voltage': 'جهد البطارية المقنن',
+        'Battery Voltage': 'جهد البطارية',
+        'Energy': 'الطاقة',
+        'Long-Term Operating Voltage': 'جهد التشغيل المستمر',
+        'Rated Frequency': 'التردد المقنن',
+        'Standards': 'المعايير',
+        'Protection Rating': 'درجة الحماية',
         'Product Model': 'طراز المنتج',
         'Model': 'الطراز',
         'Core Type': 'نوع القلب',
@@ -56,6 +67,16 @@
     };
     var SPEC_LABELS = {
         fr: {
+            'RATED OUTPUT VOLTAGE': 'Tension nominale de sortie',
+            'RATED OUTPUT POWER': 'Puissance nominale de sortie',
+            'MAXIMUM PEAK POWER': 'Puissance de crête maximale',
+            'PV MODULE': 'Module photovoltaïque',
+            'RATED BATTERY VOLTAGE': 'Tension nominale de la batterie',
+            'BATTERY VOLTAGE': 'Tension de la batterie',
+            'ENERGY': 'Énergie',
+            'LONG-TERM OPERATING VOLTAGE': 'Tension de service en continu',
+            'RATED FREQUENCY': 'Fréquence nominale',
+            'STANDARDS': 'Normes',
             'PRODUCT MODEL': 'Mod\u00e8le du produit',
             'MODEL': 'Mod\u00e8le',
             'CORE TYPE': 'Type de noyau',
@@ -107,6 +128,18 @@
             'INSTALLATION': 'Installation'
         },
         ru: {
+            'RATED OUTPUT VOLTAGE': 'Номинальное выходное напряжение',
+            'RATED OUTPUT POWER': 'Номинальная выходная мощность',
+            'MAXIMUM PEAK POWER': 'Максимальная пиковая мощность',
+            'PV MODULE': 'Фотоэлектрический модуль',
+            'RATED BATTERY VOLTAGE': 'Номинальное напряжение батареи',
+            'BATTERY VOLTAGE': 'Напряжение батареи',
+            'ENERGY': 'Запас энергии',
+            'LONG-TERM OPERATING VOLTAGE': 'Длительное рабочее напряжение',
+            'RATED FREQUENCY': 'Номинальная частота',
+            'STANDARDS': 'Стандарты',
+            'RATED BATTERY CAPACITY': 'Номинальная ёмкость батареи',
+            'BATTERY CAPACITY': 'Ёмкость батареи',
             'PRODUCT MODEL': '\u041c\u043e\u0434\u0435\u043b\u044c \u043f\u0440\u043e\u0434\u0443\u043a\u0442\u0430',
             'MODEL': '\u041c\u043e\u0434\u0435\u043b\u044c',
             'CORE TYPE': '\u0422\u0438\u043f \u0441\u0435\u0440\u0434\u0435\u0447\u043d\u0438\u043a\u0430',
@@ -159,7 +192,11 @@
         }
     };
     var SPEC_VALUE_TEXT = {
+        ar: {
+            '230Vac (single-phase)': '230Vac (أحادي الطور)'
+        },
         fr: {
+            '230Vac (single-phase)': '230Vac (monophasé)',
             'S(B)H15-M Series (Anti-Short-Circuit)': 'S\u00e9rie S(B)H15-M (anti-court-circuit)',
             'Amorphous Alloy': 'Alliage amorphe',
             'Three Phase': 'Triphas\u00e9',
@@ -190,6 +227,7 @@
             '550 x 220 x 1500 mm (L x W x H)': '550 x 220 x 1500 mm (L x l x H)'
         },
         ru: {
+            '230Vac (single-phase)': '230Vac (однофазный выход)',
             'S(B)H15-M Series (Anti-Short-Circuit)': '\u0421\u0435\u0440\u0438\u044f S(B)H15-M (\u0441\u0442\u043e\u0439\u043a\u043e\u0441\u0442\u044c \u043a \u043a\u043e\u0440\u043e\u0442\u043a\u043e\u043c\u0443 \u0437\u0430\u043c\u044b\u043a\u0430\u043d\u0438\u044e)',
             'Amorphous Alloy': '\u0410\u043c\u043e\u0440\u0444\u043d\u044b\u0439 \u0441\u043f\u043b\u0430\u0432',
             'Three Phase': '\u0422\u0440\u0435\u0445\u0444\u0430\u0437\u043d\u044b\u0439',
@@ -255,6 +293,8 @@
             'Voltage': 'Напряжение',
             'Project-specific': 'По требованиям проекта',
             'Capacity': 'Мощность',
+            'Battery Capacity': 'Ёмкость батареи',
+            'Battery Capacity: ': 'Ёмкость батареи: ',
             'Confirm by requirement': 'Уточняется по запросу',
             'Request Configuration Quote': 'Запросить расчет конфигурации',
             'Application Scenarios': 'Сценарии применения',
@@ -367,7 +407,10 @@
         return applyInlineTextFallbacks(textFallback(item[field]) || item[field] || '');
     }
 
-    function translatedSpecLabel(label) {
+    function translatedSpecLabel(label, value) {
+        if (locale === 'ru' && /\d\s*Ah\b/i.test(value) && /^(?:rated )?capacity$/i.test(label)) {
+            label = /^rated/i.test(label) ? 'Rated Battery Capacity' : 'Battery Capacity';
+        }
         label = String(label || '').trim();
         if (isArabic) return ARABIC_SPEC_LABELS[label] || label;
         var labels = SPEC_LABELS[locale] || {};
@@ -468,20 +511,9 @@
         return productPublicPath(product, locale);
     }
 
-    function firstValue(values) {
-        if (!Array.isArray(values)) return '';
-        return applyInlineTextFallbacks(values.filter(Boolean).slice(0, 3).join(' / '));
-    }
-
-    function findSpecValue(product, pattern) {
-        var specs = Array.isArray(product.specs) ? product.specs : [];
-        for (var i = 0; i < specs.length; i += 1) {
-            var row = specs[i];
-            if (!Array.isArray(row)) continue;
-            var label = String(row[0] || '');
-            if (pattern.test(label)) return applyInlineTextFallbacks(row[1] || '');
-        }
-        return '';
+    // 仅供没有服务端视图和共享渲染器的静态页面降级使用，不从技术参数猜测字段。
+    function explicitOptions(values) {
+        return applyInlineTextFallbacks(compactSpecValues(Array.isArray(values) ? values : []).join(' / '));
     }
 
     function compactSpecValues(values) {
@@ -715,15 +747,13 @@
         ];
     }
 
-    function renderDecisionSummary(product, name, categoryLabel) {
+    function renderDecisionSummary(product, name, categoryLabel, voltage, capacity) {
         var target = document.querySelector('[data-product-decision-summary]');
         if (!target) return;
-        var voltage = firstValue(product.voltages) || findSpecValue(product, locale === 'pt' && pt.summaryLabels ? pt.summaryLabels.voltage : /voltage|kv|v/i);
-        var capacity = firstValue(product.capacities) || findSpecValue(product, locale === 'pt' && pt.summaryLabels ? pt.summaryLabels.capacity : /capacity|power|rated/i);
         var items = [
             { label: text('Category', 'الفئة'), value: categoryLabel || text('Power Equipment', 'معدات الطاقة') },
             { label: text('Voltage', 'الجهد'), value: voltage || text('Project-specific', 'حسب المشروع') },
-            { label: text('Capacity', 'السعة'), value: capacity || text('Confirm by requirement', 'تحدد حسب الطلب') }
+            { label: text(locale === 'ru' && /\d\s*Ah\b/i.test(capacity) ? 'Battery Capacity' : 'Capacity', 'السعة'), value: capacity || text('Confirm by requirement', 'تحدد حسب الطلب') }
         ];
         target.innerHTML = '<div class="product-decision-grid">' + items.map(function (item) {
             return '<div><span>' + escapeHtml(item.label) + '</span><strong' + rtlAttrs('rtl-product-text') + '>' + escapeHtml(item.value) + '</strong></div>';
@@ -743,22 +773,18 @@
             }).join('') + '</div>';
     }
 
-    function renderSelection(product) {
+    function renderSelection(voltage, capacity) {
         var target = document.querySelector('[data-product-selection]');
         if (!target) return;
-        var voltage = firstValue(product.voltages) || findSpecValue(product, locale === 'pt' && pt.summaryLabels ? pt.summaryLabels.voltage : /voltage|kv|v/i);
-        var capacity = firstValue(product.capacities) || findSpecValue(product, locale === 'pt' && pt.summaryLabels ? pt.summaryLabels.capacity : /capacity|power|rated/i);
-        var standard = findSpecValue(product, locale === 'pt' && pt.summaryLabels ? pt.summaryLabels.standard : /standard|iec|gb/i);
         var items = [
             text('Confirm the required voltage level, rated capacity, frequency, and installation environment.', 'تأكيد مستوى الجهد والسعة المقننة والتردد وبيئة التركيب.'),
             text('Share the destination country, quantity, project schedule, and whether drawings or technical documents are required.', 'تزويد بلد المشروع والكمية والجدول الزمني وما إذا كانت الرسومات أو المستندات الفنية مطلوبة.'),
             text('Use the inquiry form on this page so the sales and engineering team can reply with a matched configuration.', 'استخدم نموذج الاستفسار في هذه الصفحة ليرد فريق المبيعات والهندسة بتكوين مناسب.')
         ];
-        if (voltage || capacity || standard) {
+        if (voltage || capacity) {
             items.unshift([
                 voltage ? text('Voltage: ', 'الجهد: ') + voltage : '',
-                capacity ? text('Capacity: ', 'السعة: ') + capacity : '',
-                standard ? text('Standard: ', 'المعيار: ') + standard : ''
+                capacity ? text(locale === 'ru' && /\d\s*Ah\b/i.test(capacity) ? 'Battery Capacity: ' : 'Capacity: ', 'السعة: ') + capacity : ''
             ].filter(Boolean).join(' | '));
         }
         target.innerHTML = '<h2>' + escapeHtml(text('Selection & Delivery Notes', 'ملاحظات الاختيار والتسليم')) + '</h2>' +
@@ -1062,6 +1088,11 @@
 
         var presentation = window.LongxiangProductPagePresentation;
         var root = productSsrRoot();
+        if (!presentation && root && root.getAttribute('data-product-ssr') === 'detail') {
+            root.setAttribute('data-product-fallback', 'static');
+            initProductGallery();
+            return;
+        }
         if (presentation) {
             var view = presentation.presentDetail({
                 locale: locale,
@@ -1104,16 +1135,17 @@
 
         setText('product-title', name);
         renderDescription('product-desc', desc);
-        renderDecisionSummary(product, name, categoryLabel);
+        var voltage = explicitOptions(product.voltages), capacity = explicitOptions(product.capacities);
+        renderDecisionSummary(product, name, categoryLabel, voltage, capacity);
         renderApplications(product);
-        renderSelection(product);
+        renderSelection(voltage, capacity);
 
         var specsBody = document.getElementById('specs-body');
         if (specsBody) {
             specsBody.innerHTML = '';
             displaySpecRows(product).forEach(function (spec) {
                 var row = document.createElement('tr');
-                row.innerHTML = '<td' + specLabelAttrs() + '>' + escapeHtml(translatedSpecLabel(spec[0])) + '</td><td' + specValueAttrs() + '>' + escapeHtml(translatedSpecValue(spec[1])) + '</td>';
+                row.innerHTML = '<td' + specLabelAttrs() + '>' + escapeHtml(translatedSpecLabel(spec[0], spec[1])) + '</td><td' + specValueAttrs() + '>' + escapeHtml(translatedSpecValue(spec[1])) + '</td>';
                 specsBody.appendChild(row);
             });
         }
