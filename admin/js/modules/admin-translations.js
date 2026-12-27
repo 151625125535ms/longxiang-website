@@ -139,7 +139,9 @@
             host.innerHTML = '<h3>规格翻译</h3><div class="translation-spec-list">' + currentState.specs.map(function (spec) {
                 var value = translated.find(function (item) { return Number(item.productSpecId) === Number(spec.id); }) || {};
                 return '<div class="translation-spec-row" data-product-spec-id="' + escapeHtml(spec.id) + '">' +
-                    '<div class="translation-spec-source"><strong>' + escapeHtml(spec.specKey || spec.specCode) + '</strong><span>' + escapeHtml(spec.specCode) + '</span></div>' +
+                    '<div class="translation-spec-source"><strong>' + escapeHtml(spec.specKey || spec.specCode) + '</strong>' +
+                    '<span>英文原值：<bdi dir="ltr">' + escapeHtml(spec.specValue || '—') + '</bdi>' +
+                    (spec.unit ? '（单位：' + escapeHtml(spec.unit) + '）' : '') + '</span><span>' + escapeHtml(spec.specCode) + '</span></div>' +
                     '<input data-spec-field="label" aria-label="规格名称" value="' + escapeHtml(value.label || '') + '" placeholder="当前语言名称">' +
                     '<input data-spec-field="valueText" aria-label="规格值" value="' + escapeHtml(value.valueText || '') + '" placeholder="当前语言值">' +
                     '</div>';
@@ -179,7 +181,9 @@
             var values = valueSource();
             var stateText = currentState.draft ? '有未发布草稿' : (currentState.published ? '已发布' : '尚未建立版本');
             status.innerHTML = '<strong>' + escapeHtml(currentState.entity.label) + '</strong><span>' + escapeHtml(locale.nativeLabel || locale.label || locale.code) + ' · ' + escapeHtml(stateText) + '</span>';
-            host.innerHTML = (locale.isPublic ? '' : '<div class="translation-planned-notice">该语言处于 ' + escapeHtml(locale.state) + ' 状态。这里可以准备和审核内容，但不会进入前台、语言选择器或搜索引擎。</div>') +
+            var reviewNotice = currentState.entityType === 'content_block' && currentState.draft
+                ? '页面换图、增删或重排后，请核对草稿，补齐新增内容再发布内部版本。' : '';
+            host.innerHTML = (locale.isPublic ? '' : '<div class="translation-planned-notice">该语言处于 ' + escapeHtml(locale.state) + ' 状态。这里可以准备和审核内容，但不会进入前台、语言选择器或搜索引擎。' + reviewNotice + '</div>') +
                 currentState.schema.map(function (field) { return fieldControl(field, values, locale.dir || 'ltr'); }).join('');
             if (save) save.disabled = false;
             if (publish) {
@@ -428,13 +432,15 @@
                 var button = event.target.closest('[data-restore-revision]');
                 if (button) restoreRevision(button.getAttribute('data-restore-revision'));
             });
-            element('view-translations').addEventListener('input', function (event) {
-                if (event.target.matches('input, textarea, select')) {
+            function trackEdit(event) {
+                if (event.target.matches('[data-translation-field], [data-spec-field]')) {
                     editorDirty = true;
                     markFormDirty();
                     syncActionState();
                 }
-            });
+            }
+            element('view-translations').addEventListener('input', trackEdit);
+            element('view-translations').addEventListener('change', trackEdit);
         }
 
         return { load: load };

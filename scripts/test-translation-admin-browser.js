@@ -87,6 +87,14 @@ async function main() {
         VALUES
             (1, 'browser-product', 'browser-product', 'published', 2, 'Browser product', 'منتج المتصفح', 'Produit navigateur', 'Продукт браузера', 1, 1, 1)
     `).run();
+    db.prepare(`
+        INSERT INTO products (id, legacy_id, slug, status, category_id, name_en, name_ar, name_fr, name_ru)
+        VALUES (2, 'other-product', 'other-product', 'published', 2, 'Other product', 'آخر', 'Autre', 'Другой')
+    `).run();
+    db.prepare(`
+        INSERT INTO product_specs (id, product_id, spec_code, spec_key, spec_value, unit)
+        VALUES (1, 1, 'rated-power', 'Rated power', '10 < 20 & 30', 'kW')
+    `).run();
     require('./lib/translation-admin-fixture')(db);
     db.close();
 
@@ -132,12 +140,40 @@ async function main() {
         assert.strictEqual(await page.locator('#view-translations').isVisible(), false);
         await page.goto(origin + '/admin/index.html#translations');
         await page.locator('#view-translations.active').waitFor();
+        const source = page.locator('.translation-spec-source').first();
+        await source.waitFor();
+        const unexpectedPrompts = [];
+        function rejectPrompt(dialog) {
+            unexpectedPrompts.push(dialog.message());
+            return dialog.dismiss();
+        }
+        page.on('dialog', rejectPrompt);
+        await page.selectOption('#translation-entity', '2');
+        await page.locator('#translation-version-status strong').getByText('Other product').waitFor();
+        await page.selectOption('#translation-entity-type', 'category');
+        await page.locator('#translation-version-status strong').getByText('Browser parent').waitFor();
+        await page.selectOption('#translation-entity-type', 'product');
+        await source.waitFor();
+        page.off('dialog', rejectPrompt);
+        assert.deepStrictEqual(unexpectedPrompts, [], '只切换产品或内容类型不应提示未保存');
         await page.locator('[data-translation-locale="ar"]').click();
         const nameField = page.locator('#translation-field-name');
         await page.waitForFunction(function () {
             var field = document.getElementById('translation-field-name');
             return field && field.getAttribute('dir') === 'rtl';
         });
+        assert.strictEqual(await source.locator('bdi').textContent(), '10 < 20 & 30');
+        assert.match(await source.innerText(), /Rated power[\s\S]*单位：kW[\s\S]*rated-power/);
+        await page.setViewportSize({ width: 390, height: 844 });
+        assert.equal(await source.evaluate(el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth &&
+            el.getBoundingClientRect().right <= window.innerWidth), true, '窄屏需完整展示规格原文');
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.locator('[data-spec-field="valueText"]').first().fill('10');
+        page.once('dialog', rejectPrompt);
+        await page.selectOption('#translation-entity', '2');
+        assert.strictEqual(unexpectedPrompts.length, 1, '真实修改规格后应阻止无提示离开');
+        assert.strictEqual(await page.locator('#translation-entity').inputValue(), '1');
+        assert.strictEqual(await page.locator('[data-spec-field="valueText"]').first().inputValue(), '10');
         await nameField.fill('مسودة واجهة الترجمة');
         await page.locator('#translation-save-draft').click();
         await page.locator('#translation-version-status').getByText('有未发布草稿').waitFor();

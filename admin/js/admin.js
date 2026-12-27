@@ -1318,7 +1318,8 @@
 
         function isDirtyTrackedField(target) {
             if (!target || !target.matches || !target.matches('input, textarea, select')) return false;
-            return !!target.closest('.modal-overlay, .content-block-form, .visual-builder-root, #company-form, #module-settings-form, #view-translations');
+            // 翻译编辑器自行跟踪译文字段，切换内容类型或项目不属于编辑。
+            return !!target.closest('.modal-overlay, .content-block-form, .visual-builder-root, #company-form, #module-settings-form');
         }
 
         function markFormDirty() {

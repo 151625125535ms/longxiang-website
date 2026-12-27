@@ -2,6 +2,38 @@ const { test, expect } = require('@playwright/test');
 
 const BASE = process.env.TEST_BASE || 'http://localhost:3000';
 
+test('葡语和法语询盘失败显示本地化提示，保留输入并允许重试', async ({ page }) => {
+    let attempt = 0;
+    await page.route('**/api/inquiries', route => {
+        if (++attempt === 1) return route.abort('failed');
+        if (attempt === 2) return route.fulfill({ status: 500, json: { error: 'Internal server error' } });
+        return route.fulfill({ status: 201, json: { ok: true } });
+    });
+    for (const [locale, message] of [
+        ['pt', 'Não foi possível enviar a mensagem. Tente novamente mais tarde.'],
+        ['fr', 'Échec de l’envoi. Veuillez réessayer plus tard.']
+    ]) {
+        attempt = 0;
+        await page.goto(BASE + '/' + locale + '/contact.html');
+        const form = page.locator('#contactForm');
+        const submit = form.locator('button[type="submit"]');
+        await form.locator('[name="name"]').fill('Teste');
+        await form.locator('[name="email"]').fill('test@example.invalid');
+        const input = form.locator('[name="message"]');
+        await input.fill('Test');
+        for (let i = 1; i <= 2; i++) {
+            await submit.click();
+            await expect.poll(() => attempt).toBe(i);
+            await expect(submit).toBeEnabled();
+            await expect(form.locator('.form-status.error')).toHaveText(message);
+            await expect(input).toHaveValue('Test');
+        }
+        await submit.click();
+        await expect(form.locator('.form-status.success')).toBeVisible();
+        await expect(input).toHaveValue('');
+    }
+});
+
 test('五语首页使用规范 URL，语言切换不再生成 index.html', async ({ page, request }) => {
     const homes = [
         { locale: 'en', path: '/' },

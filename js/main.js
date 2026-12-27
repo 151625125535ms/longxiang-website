@@ -2225,19 +2225,15 @@
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)
             }).then(function (res) {
-                return res.json().then(function (data) {
-                    if (!res.ok) throw new Error(data.error || 'Submit failed');
-                    return data;
-                });
+                if (!res.ok) throw new Error('Submit failed');
+                return res.json();
             }).then(function () {
                 setFormStatus(form, formText('sent', 'Your message has been sent successfully. We will contact you soon.', 'تم إرسال رسالتك بنجاح. سنتواصل معك قريباً.'), 'success');
                 trackEvent('generate_lead', { form_name: 'contact_form' });
                 form.reset();
                 if (form.closest('#inquiry-modal')) setTimeout(closeInquiryModal, 700);
-            }).catch(function (err) {
-                var fallbackError = formText('failed', 'Failed to send. Please try again later.', 'فشل الإرسال، يرجى المحاولة لاحقاً.');
-                var localizeGenericError = err.message === 'Submit failed' && !!FORM_TEXT_FALLBACKS[locale];
-                setFormStatus(form, err.message && !localizeGenericError ? err.message : fallbackError, 'error');
+            }).catch(function () {
+                setFormStatus(form, formText('failed', 'Failed to send. Please try again later.', 'فشل الإرسال، يرجى المحاولة لاحقاً.'), 'error');
             }).finally(function () {
                 isSubmitting = false;
                 if (submitBtn) {

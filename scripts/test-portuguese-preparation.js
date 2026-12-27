@@ -9,7 +9,7 @@ const { chromium } = require('@playwright/test');
 const { PAGE_SHELLS } = require('./i18n-page-model');
 const { loadLocaleRegistry, createLocaleRegistry } = require('../server/lib/localeRegistry');
 const { createTranslationWriter } = require('../server/lib/translationWriter');
-const { createContentBlock } = require('../server/lib/contentBlockLifecycle');
+const { createContentBlock, updateContentBlock } = require('../server/lib/contentBlockLifecycle');
 const { renderProductListHtml } = require('../server/lib/productListHtmlRenderer');
 const { renderProductDetailBodyHtml } = require('../server/lib/productDetailHtmlRenderer');
 const { renderContentPageHtml } = require('../server/lib/contentPageHtmlRenderer');
@@ -92,7 +92,7 @@ function verifyWriter() {
         }
         const block = createContentBlock({ db, registry, seed: {
             slug: 'home', title_en: 'Home',
-            body_json: { hero: { title: 'Welcome', href: 'products.html' }, cards: [{ title: 'Card A' }, { title: 'Card B' }] }
+            body_json: { hero: { title: 'Welcome', href: 'products.html', backgroundImage: 'a.webp' }, cards: [{ title: 'Card A' }, { title: 'Card B' }] }
         } });
         const request = { entityType: 'content_block', entityId: block.after.id, locale: 'pt' };
         const overlay = { overlayVersion: 1, values: { '/hero/title': 'Boas-vindas' }, replacements: {} };
@@ -119,9 +119,63 @@ function verifyWriter() {
         assert.throws(() => revision.readLocalizedContentBlock('home', 'pt'), { code: 'LOCALE_NOT_PUBLIC' });
         const live = createPublicTranslationReadAdapter({ db, registry: loadLocaleRegistry(), source: 'legacy' });
         assert.equal(live.readLocalizedContentBlock('home', 'pt').body.hero.title, 'Boas-vindas');
+        verifyInternalEdits(db, registry, writer, request, result, revision);
     } finally {
         db.close();
     }
+}
+
+function verifyInternalEdits(db, registry, writer, request, initial, reader) {
+    const contentBlockId = request.entityId;
+    const state = () => writer.getState(request);
+    const edit = (change, afterWrite) => {
+        const row = db.prepare('SELECT version, body_json FROM content_blocks WHERE id = ?').get(contentBlockId);
+        const body = JSON.parse(row.body_json);
+        change(body);
+        return updateContentBlock({ db, registry, contentBlockId, expectedVersion: row.version, next: { body_json: body }, afterWrite });
+    };
+    const titleOnly = edit(body => { body.hero.title = 'New title'; });
+    assert.equal(titleOnly.structureChanged, false);
+    assert.deepEqual(state(), initial);
+    const replaceImage = body => { body.hero.backgroundImage = 'b.webp'; };
+    const before = db.serialize();
+    assert.throws(() => edit(replaceImage, () => { throw new Error('模拟失败'); }), /模拟失败/);
+    assert.deepEqual(db.serialize(), before, '必须一并回滚页面、修订、草稿和审计记录');
+    const changed = edit(replaceImage);
+    const reviewed = state();
+    assert.equal(reviewed.published, null);
+    assert.equal(reviewed.history[0].id, initial.published.id);
+    assert.deepEqual(reviewed.history[0].values, initial.published.values);
+    assert.deepEqual(reviewed.draft.values.translation_json, initial.published.values.translation_json);
+    assert.equal(reviewed.draft.values.base_structure_hash, changed.schema.baseStructureHash);
+    assert.equal(reviewed.draft.publishedAt, null);
+    assert.equal(reviewed.draft.isStale, false);
+    assert.throws(() => reader.readLocalizedContentBlock('home', 'pt'), { code: 'LOCALE_NOT_PUBLIC' });
+    const publish = draft => writer.publishDraft({ ...request, expectedDraftVersion: draft.version, expectedPublishedRevisionId: null });
+    publish(reviewed.draft);
+    const [cardA, cardB] = JSON.parse(changed.after.body_json).cards.map(card => '/cards/@' + card._translationId + '/title');
+    const overlay = structuredClone(reviewed.draft.values.translation_json);
+    overlay.values[cardA] = 'Cartão A';
+    overlay.values[cardB] = 'Cartão B';
+    const manual = writer.saveDraft({ ...request, expectedVersion: 0, values: { title: 'Revisão', translation_json: overlay } }).draft;
+    edit(body => { body.cards.reverse(); body.cards.push({ title: 'Card C' }); });
+    const moved = state();
+    assert.equal(moved.published, null);
+    assert.equal(moved.draft.id, manual.id);
+    assert.equal(moved.draft.version, manual.version + 1);
+    assert.equal(moved.draft.values.title, 'Revisão');
+    assert.deepEqual(moved.draft.values.translation_json, overlay);
+    assert.throws(() => publish(manual), { code: 'VERSION_CONFLICT' });
+    edit(body => { body.cards.shift(); });
+    const trimmed = state().draft;
+    assert.equal(trimmed.values.translation_json.values[cardA], 'Cartão A');
+    assert.equal(trimmed.values.translation_json.values[cardB], undefined);
+    assert.equal(trimmed.isStale, false);
+    publish(trimmed);
+    const live = createPublicTranslationReadAdapter({ db, registry: loadLocaleRegistry(), source: 'legacy' });
+    const body = live.readLocalizedContentBlock('home', 'pt').body;
+    assert.equal(body.hero.backgroundImage, 'b.webp');
+    assert.deepEqual(body.cards.map(card => card.title), ['Cartão A', 'Card C']);
 }
 
 const blocks = Object.fromEntries(CONTENT_BLOCK_SEEDS.map(s => [s.slug, { slug: s.slug, body: s.body_json, version: 1 }]));
@@ -161,7 +215,7 @@ async function verifyPreview() {
             const { origin, pathname, searchParams } = new URL(route.request().url());
             if (origin !== 'https://preview.test') return route.fulfill({ body: '' });
             if (html.has(pathname)) return route.fulfill({ contentType: 'text/html', body: html.get(pathname) });
-            if (/^\/js\/(?:i18n\/)?[\w-]+\.js$/.test(pathname) || pathname === '/css/styles.css') {
+            if (/^\/js\/(?:i18n\/)?[\w-]+\.js$/.test(pathname) || ['/css/styles.css', '/css/product-gallery.css'].includes(pathname)) {
                 return route.fulfill({ path: path.join(root, pathname) });
             }
             if (pathname.startsWith('/api/')) {
@@ -197,7 +251,17 @@ async function verifyPreview() {
                     await page.locator('.product-card-clickarea').first().waitFor();
                 }
                 if (file === 'product-detail.html') {
-                    await page.locator('[data-product-gallery-step="next"]').click();
+                    const next = page.locator('[data-product-gallery-step="next"]');
+                    const thumbnails = page.locator('.product-gallery-thumbnails');
+                    assert.equal(await thumbnails.evaluate(el => getComputedStyle(el).display), 'grid');
+                    if (width > 900) {
+                        const box = await next.boundingBox();
+                        assert(box && box.width === 30 && box.height === 30, '桌面图库按钮未正确加载样式');
+                        await next.click();
+                    } else {
+                        assert.equal(await next.isVisible(), false);
+                        await thumbnails.locator('[data-product-gallery-thumbnail]').nth(1).click();
+                    }
                     assert.equal(await page.locator('[data-product-gallery-current]').textContent(), '2');
                     const specs = page.locator('#specs-body');
                     assert.equal(await specs.locator('tr').first().locator('td').first().textContent(), 'Modelo');

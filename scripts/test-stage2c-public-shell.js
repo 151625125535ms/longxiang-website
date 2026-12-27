@@ -45,9 +45,10 @@ assert(versionedProductScripts.includes('/js/education.js?v=20261227-pt-live'));
     assert(versioned.includes('/js/' + name + '.js?v=20261227-pt-live'));
 });
 
-['product-detail.html', 'ar/product-detail.html', 'fr/product-detail.html', 'ru/product-detail.html'].forEach(function (file) {
+['product-detail.html', 'ar/product-detail.html', 'fr/product-detail.html', 'ru/product-detail.html', 'pt/product-detail.html'].forEach(function (file) {
     const html = fs.readFileSync(path.join(root, file), 'utf8');
     assert(html.includes('product-detail.js?v=20261227-pt-live'), file + ' must load the current locale API product detail script');
+    assert(html.includes('css/product-gallery.css?'), file + ' 未加载产品图库样式');
 });
 
 locales.forEach(function ([locale, file, pathname]) {

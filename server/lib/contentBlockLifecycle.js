@@ -5,6 +5,7 @@ const { loadLocaleRegistry, stableJson } = require('./localeRegistry');
 const {
     CONTENT_SCHEMA_VERSION,
     OVERLAY_VERSION,
+    ContentOverlayError,
     applyOverlay,
     buildContentOverlaySnapshot,
     ensureStableArrayIds,
@@ -429,20 +430,22 @@ function insertSchema(db, contentBlockId, contentVersion, schema, now) {
     );
 }
 
-function insertPublishedRevision(db, options) {
+function insertLifecycleRevision(db, options) {
     const result = db.prepare(`
         INSERT INTO content_block_translations
             (content_block_id, locale, revision_no, revision_state, base_revision_id,
              title, schema_version, translation_json, base_structure_hash, version,
              created_by, updated_by, created_at, updated_at, published_at)
         VALUES
-            (@content_block_id, @locale, @revision_no, 'published', @base_revision_id,
+            (@content_block_id, @locale, @revision_no, @state, @base_revision_id,
              @title, @schema_version, @translation_json, @base_structure_hash, 1,
-             @actor, @actor, @now, @now, @now)
+             @actor, @actor, @now, @now, @published_at)
     `).run({
         content_block_id: options.contentBlockId,
         locale: options.locale,
         revision_no: nextRevisionNo(db, options.contentBlockId, options.locale),
+        state: options.draft ? 'draft' : 'published',
+        published_at: options.draft ? null : options.now,
         base_revision_id: options.baseRevisionId || null,
         title: options.title || '',
         schema_version: CONTENT_SCHEMA_VERSION,
@@ -464,6 +467,50 @@ function archiveRevision(db, row, actor, now) {
     if (result.changes !== 1) {
         throw new ContentBlockLifecycleError('VERSION_CONFLICT', 'Published content translation changed during the write.', 409);
     }
+}
+
+// 未公开语言不阻塞正常改图、增删和排序。旧的内部发布保留在历史中，
+// 优先保留人工草稿；按稳定路径迁移后须重新核对，不能自动发布。
+function rebaseInternalRevision(db, { current, draft, schema, neutralBody, actor, now }) {
+    const source = draft || current;
+    const contentBlockId = source.content_block_id;
+    const locale = source.locale;
+    let overlay;
+    try {
+        overlay = rebaseOverlay(source, schema);
+        applyOverlay(neutralBody, overlay, schema);
+    } catch (error) {
+        if (!(error instanceof ContentOverlayError)) throw error;
+        throw new ContentBlockLifecycleError('CONTENT_OVERLAY_REBASE_REQUIRED', '内部译文无法安全匹配新结构，请核对后重试。', 409,
+            { revisionId: source.id, locale, cause: error.code });
+    }
+    if (current) {
+        archiveRevision(db, current, actor, now);
+        const archived = db.prepare('SELECT * FROM content_block_translations WHERE id = ?').get(current.id);
+        insertLifecycleAudit(db, actor, contentBlockId, locale, 'lifecycle_archive_internal',
+            revisionSnapshot(current), revisionSnapshot(archived));
+    }
+    let next;
+    if (draft) {
+        const result = db.prepare(`
+            UPDATE content_block_translations
+            SET base_revision_id = NULL, base_structure_hash = ?, translation_json = ?,
+                version = version + 1, updated_by = ?, updated_at = ?
+            WHERE id = ? AND revision_state = 'draft' AND version = ?
+        `).run(schema.baseStructureHash, stableJson(overlay), actorName(actor), now, draft.id, draft.version);
+        if (result.changes !== 1) {
+            throw new ContentBlockLifecycleError('VERSION_CONFLICT', '翻译草稿已变化，请刷新后重试。');
+        }
+        next = db.prepare('SELECT * FROM content_block_translations WHERE id = ?').get(draft.id);
+    } else {
+        next = insertLifecycleRevision(db, {
+            contentBlockId, locale, draft: true, title: current.title,
+            overlay, structureHash: schema.baseStructureHash, actor, now
+        });
+    }
+    assertRevisionMatchesSchema(next, schema);
+    insertLifecycleAudit(db, actor, contentBlockId, locale, 'lifecycle_rebase_draft',
+        revisionSnapshot(draft), revisionSnapshot(next));
 }
 
 function desiredTitle(locale, next, current) {
@@ -601,18 +648,20 @@ function updateContentBlock(options) {
 
         const structureChanged = Boolean(currentSchemaRow)
             && String(currentSchemaRow.structure_hash) !== String(snapshot.schema.baseStructureHash);
-        if (structureChanged && drafts.length) {
+        const internal = new Set(registry.plannedEntries.map(entry => entry.code));
+        const blockingDrafts = drafts.filter(row => !internal.has(row.locale.toLowerCase()));
+        if (structureChanged && blockingDrafts.length) {
             throw new ContentBlockLifecycleError(
                 'CONTENT_OVERLAY_REBASE_REQUIRED',
                 'Discard or publish content translation drafts before changing the content structure.',
                 409,
-                { drafts: drafts.map(function (row) { return { id: Number(row.id), locale: row.locale }; }) }
+                { drafts: blockingDrafts.map(function (row) { return { id: Number(row.id), locale: row.locale }; }) }
             );
         }
-        if (structureChanged && nonPublicPublished.length) {
+        if (structureChanged && nonPublicPublished.some(row => !internal.has(row.locale.toLowerCase()))) {
             throw new ContentBlockLifecycleError(
                 'CONTENT_OVERLAY_REBASE_REQUIRED',
-                'Non-public published translations must be resolved before changing the content structure.',
+                '存在未登记语言的发布版本，请先核对语言配置。',
                 409,
                 { revisions: nonPublicPublished.map(function (row) { return { id: Number(row.id), locale: row.locale }; }) }
             );
@@ -684,10 +733,24 @@ function updateContentBlock(options) {
         }
         insertSchema(db, before.id, nextVersion, schema, now);
 
+        if (structureChanged) {
+            internal.forEach(function (locale) {
+                const current = published.get(locale);
+                const draft = drafts.find(row => row.locale.toLowerCase() === locale);
+                if (!current && !draft) return;
+                if (draft) {
+                    assertRevisionMatchesSchema(draft, currentSchema);
+                    if (draft.base_revision_id !== (current ? current.id : null)) {
+                        throw new ContentBlockLifecycleError('VERSION_CONFLICT', '内部译文草稿引用的版本已变化，请先核对。');
+                    }
+                }
+                rebaseInternalRevision(db, { current, draft, schema, neutralBody: snapshot.neutralBody, actor: options.actor, now });
+            });
+        }
         replacements.forEach(function (replacement) {
             const beforeRevision = revisionSnapshot(replacement.current);
             archiveRevision(db, replacement.current, options.actor, now);
-            const afterRevision = insertPublishedRevision(db, {
+            const afterRevision = insertLifecycleRevision(db, {
                 contentBlockId: before.id,
                 locale: replacement.locale,
                 baseRevisionId: replacement.current && replacement.current.id,
@@ -753,7 +816,7 @@ function createContentBlock(options) {
         const contentBlockId = Number(inserted.lastInsertRowid);
         insertSchema(db, contentBlockId, 1, snapshot.schema, now);
         locales.forEach(function (locale) {
-            const revision = insertPublishedRevision(db, {
+            const revision = insertLifecycleRevision(db, {
                 contentBlockId,
                 locale,
                 baseRevisionId: null,
