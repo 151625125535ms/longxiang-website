@@ -15,7 +15,6 @@
     var catalogReady = false;
     var searchChanged = false;
     var productContentBlock = null;
-    var pageSize = 9;
     var UI_TEXT = {
         en: {
             viewDetails: 'View Details',
@@ -360,43 +359,6 @@
         status.hidden = false;
     }
 
-    function renderPagination(total, page) {
-        var pagination = document.querySelector('.catalog-pagination');
-        if (!pagination) return;
-        var pageCount = Math.ceil(total / pageSize);
-        pagination.innerHTML = '';
-        if (pageCount <= 1) return;
-
-        function addButton(label, targetPage, disabled, active) {
-            var button = document.createElement('button');
-            button.type = 'button';
-            button.className = 'catalog-page-button' + (active ? ' active' : '');
-            button.textContent = label;
-            button.disabled = !!disabled;
-            button.setAttribute('data-catalog-page', targetPage);
-            pagination.appendChild(button);
-        }
-
-        addButton('<', Math.max(1, page - 1), page === 1, false);
-        for (var i = 1; i <= pageCount; i += 1) {
-            if (i === 1 || i === pageCount || Math.abs(i - page) <= 1) {
-                addButton(String(i), i, false, i === page);
-            } else if (i === 2 || i === pageCount - 1) {
-                var ellipsis = document.createElement('span');
-                ellipsis.className = 'catalog-page-ellipsis';
-                ellipsis.textContent = '...';
-                pagination.appendChild(ellipsis);
-            }
-        }
-        addButton('>', Math.min(pageCount, page + 1), page === pageCount, false);
-
-        pagination.querySelectorAll('[data-catalog-page]').forEach(function (button) {
-            button.addEventListener('click', function () {
-                updatePage(parseInt(button.getAttribute('data-catalog-page'), 10));
-            });
-        });
-    }
-
     function renderProducts(products) {
         var presentation = window.LongxiangProductPagePresentation;
         if (!presentation) {
@@ -434,15 +396,10 @@
         if (current) current.innerHTML = view.fragments.filterCurrent;
         if (status) status.hidden = false;
 
-        document.querySelectorAll('[data-product-filter]').forEach(function (button) {
-            var active = button.getAttribute('data-group') === filter.group &&
-                (button.getAttribute('data-sub') || '') === filter.sub;
-            button.classList.toggle('active', active);
-        });
-
+        var tree = document.querySelector('.product-tree-body');
+        if (tree) tree.innerHTML = view.fragments.tree;
         container.innerHTML = view.fragments.cards;
         if (pagination) pagination.innerHTML = view.fragments.pagination;
-        bindPagination();
 
         if (typeof window.initScrollAnimations === 'function') {
             window.initScrollAnimations();
@@ -456,19 +413,20 @@
         }
     }
 
-    function bindPagination() {
-        document.querySelectorAll('.catalog-pagination [data-catalog-page]').forEach(function (button) {
-            if (button.getAttribute('data-catalog-page-bound') === 'true') return;
-            button.setAttribute('data-catalog-page-bound', 'true');
-            button.addEventListener('click', function () {
-                updatePage(parseInt(button.getAttribute('data-catalog-page'), 10));
-            });
+    function followCatalogLink(event) {
+        if (!catalogReady) return;
+        var link = event.target.closest('a[data-product-filter], a[data-catalog-page]');
+        if (!link || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey ||
+            event.shiftKey || event.altKey || link.target || link.origin !== location.origin) return;
+        event.preventDefault();
+        var url = new URL(location.href);
+        var target = new URL(link.href);
+        ['group', 'sub', 'search', 'page'].forEach(function (key) {
+            if (target.searchParams.has(key)) url.searchParams.set(key, target.searchParams.get(key));
+            else url.searchParams.delete(key);
         });
-    }
-
-    function updateFilter(group, sub) {
-        setQueryParams({ group: group, sub: sub || '', page: '' });
-        closeCategoryPanel();
+        if (url.href !== location.href) window.history.pushState(null, '', url);
+        if (link.hasAttribute('data-product-filter')) closeCategoryPanel();
         renderProducts(productsCache);
     }
 
@@ -476,11 +434,6 @@
         setQueryParams({ search: (keyword || '').trim(), page: '' });
         searchChanged = true;
         if (catalogReady) renderProducts(productsCache);
-    }
-
-    function updatePage(page) {
-        setQueryParams({ page: page > 1 ? page : '' });
-        renderProducts(productsCache);
     }
 
     function clearFilters() {
@@ -506,49 +459,9 @@
         document.body.classList.remove('product-category-panel-open');
     }
 
-    function renderProductTree() {
-        var body = document.querySelector('.product-tree-body');
-        if (!body) return;
-        body.innerHTML = '';
-        taxonomy.forEach(function (parent) {
-            var groupEl = document.createElement('div');
-            groupEl.className = 'product-tree-group';
-
-            var parentButton = document.createElement('button');
-            parentButton.type = 'button';
-            parentButton.className = 'tree-parent';
-            parentButton.setAttribute('data-product-filter', '');
-            parentButton.setAttribute('data-group', parent.group);
-            parentButton.textContent = taxonomyLabel(parent.group, '');
-            groupEl.appendChild(parentButton);
-
-            if (parent.children && parent.children.length) {
-                var childrenEl = document.createElement('div');
-                childrenEl.className = 'tree-children';
-                parent.children.forEach(function (child) {
-                    var childButton = document.createElement('button');
-                    childButton.type = 'button';
-                    childButton.className = 'tree-child';
-                    childButton.setAttribute('data-product-filter', '');
-                    childButton.setAttribute('data-group', parent.group);
-                    childButton.setAttribute('data-sub', child.sub);
-                    childButton.textContent = taxonomyLabel(parent.group, child.sub);
-                    childrenEl.appendChild(childButton);
-                });
-                groupEl.appendChild(childrenEl);
-            }
-
-            body.appendChild(groupEl);
-        });
-    }
-
-    function initProductTree(preserveSsrTree) {
-        if (!preserveSsrTree) renderProductTree();
-        document.querySelectorAll('[data-product-filter]').forEach(function (button) {
-            button.addEventListener('click', function () {
-                updateFilter(button.getAttribute('data-group') || firstTaxonomyGroup(), button.getAttribute('data-sub') || '');
-            });
-        });
+    function initProductTree() {
+        var directory = document.querySelector('.product-directory-section');
+        if (directory) directory.addEventListener('click', followCatalogLink);
 
         var toggle = document.querySelector('.product-category-toggle');
         var tree = document.getElementById('product-category-tree');
@@ -593,9 +506,12 @@
             document.addEventListener('keydown', function (event) {
                 if (event.key === 'Escape') closeCategoryPanel(event);
             });
+            if (directory) directory.setAttribute('data-catalog-nav', 'ready');
         }
 
-        window.addEventListener('popstate', function () { renderProducts(productsCache); });
+        window.addEventListener('popstate', function () {
+            if (catalogReady) renderProducts(productsCache);
+        });
     }
 
     function showError() {
@@ -715,6 +631,8 @@
 
     function initCatalog() {
         localizeCatalogStaticUi();
+        initProductTree();
+        if (!window.LongxiangProductPagePresentation) return showError();
         Promise.all([loadCategories(), loadProducts(), window.longxiangContentPagePromise || Promise.resolve(null)])
             .then(function (results) {
                 productsCache = results[1].map(normalizeProduct);
@@ -726,17 +644,17 @@
                 var contentVersion = productContentBlock && productContentBlock.version != null
                     ? productContentBlock.version
                     : (pageRoot ? pageRoot.getAttribute('data-product-content-version') || '0' : '0');
-                var view = presentation ? presentation.presentCatalog({ locale: locale, products: productsCache, taxonomy: taxonomy, query: selectedFilter(), contentBlock: productContentBlock || { body: {} }, contentVersion: Number(contentVersion) || 0 }) : null;
-                var preserveSsr = Boolean(view && pageRoot && pageRoot.getAttribute('data-product-ssr') === 'catalog' && pageRoot.getAttribute('data-product-view-key') === view.key);
+                var view = presentation.presentCatalog({ locale: locale, products: productsCache, taxonomy: taxonomy, query: selectedFilter(), contentBlock: productContentBlock || { body: {} }, contentVersion: Number(contentVersion) || 0 });
+                var preserveSsr = Boolean(pageRoot && pageRoot.getAttribute('data-product-ssr') === 'catalog' && pageRoot.getAttribute('data-product-view-key') === view.key);
                 var fallback = (!productContentBlock || categoryFailed) && pageRoot &&
                     pageRoot.getAttribute('data-product-ssr') === 'catalog' && container.children.length;
                 if (fallback) pageRoot.setAttribute('data-product-fallback', !productContentBlock ? 'content-block' : 'taxonomy');
                 catalogReady = true;
-                initProductTree(preserveSsr || fallback);
                 if (preserveSsr || (fallback && !searchChanged)) {
-                    bindPagination();
                     pageRoot.setAttribute('data-product-content-version', String(Number(contentVersion) || 0));
                 } else {
+                    var index = document.querySelector('.catalog-index-groups');
+                    if (index) index.innerHTML = view.fragments.index;
                     renderProducts(productsCache);
                 }
                 if (pageRoot) pageRoot.setAttribute('data-product-hydrated', 'true');

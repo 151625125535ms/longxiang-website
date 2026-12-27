@@ -2,10 +2,15 @@
 
 const pt = require('../../js/i18n/pt');
 const HYDRATION_ASSET_VERSION = '20261227-pt-live';
-const HYDRATION_ASSET_VERSION_OVERRIDES = Object.freeze(Object.fromEntries([
-    'main', 'content-pages', 'education', 'products-list', 'product-detail', 'compare',
-    'content-page-presentation', 'product-page-presentation', 'product-presentation-i18n'
-].map(name => [name, HYDRATION_ASSET_VERSION])));
+const CATALOG_ASSET_VERSION = '20261227-catalog-links';
+const HYDRATION_ASSET_VERSION_OVERRIDES = Object.freeze({
+    ...Object.fromEntries([
+        'main', 'content-pages', 'education', 'product-detail', 'compare',
+        'content-page-presentation', 'product-presentation-i18n'
+    ].map(name => [name, HYDRATION_ASSET_VERSION])),
+    'products-list': CATALOG_ASSET_VERSION,
+    'product-page-presentation': CATALOG_ASSET_VERSION
+});
 
 function escapeHtml(value) {
     return String(value == null ? '' : value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');

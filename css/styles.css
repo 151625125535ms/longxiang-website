@@ -4108,7 +4108,8 @@ p:last-child {
     margin-bottom: 18px;
 }
 
-.product-tree button {
+.product-tree [data-product-filter] {
+    display: block;
     width: 100%;
     border: 0;
     background: transparent;
@@ -4117,8 +4118,8 @@ p:last-child {
     transition: color var(--transition-fast), padding-left var(--transition-fast);
 }
 
-.product-tree button:hover,
-.product-tree button.active {
+.product-tree [data-product-filter]:hover,
+.product-tree [data-product-filter].active {
     background: transparent;
     color: var(--color-tech-blue);
 }
@@ -4367,6 +4368,7 @@ p:last-child {
     border-radius: 4px;
     background: var(--color-white-pure);
     color: var(--color-gray-700);
+    font-size: 0.875rem;
     font-weight: 700;
 }
 
@@ -4385,6 +4387,66 @@ p:last-child {
 .catalog-page-ellipsis {
     border-color: transparent;
     background: transparent;
+}
+
+.catalog-index {
+    margin-top: 28px;
+    border-top: 1px solid var(--color-gray-200);
+    color: var(--color-navy);
+}
+
+.catalog-index summary {
+    cursor: pointer;
+    padding: 16px 0;
+    font-weight: 700;
+}
+
+.catalog-index-groups {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+    gap: 24px;
+    overflow-wrap: anywhere;
+}
+
+.catalog-index h3 {
+    font-size: 1rem;
+    margin-bottom: 8px;
+}
+
+.catalog-index a {
+    display: block;
+    padding: 6px 0;
+    color: var(--color-gray-700);
+    font-size: 0.92rem;
+    line-height: 1.5;
+}
+
+.catalog-index a:hover,
+.catalog-index a:focus-visible {
+    color: var(--color-tech-blue);
+    text-decoration: underline;
+}
+
+/* 无脚本或目录脚本未就绪时，直接展示服务端的分类链接。 */
+.product-directory-section:not([data-catalog-nav]) .product-directory-tree {
+    position: static;
+    z-index: auto;
+    width: auto;
+    max-height: none;
+    padding: 0;
+    box-shadow: none;
+    visibility: visible;
+    pointer-events: auto;
+}
+
+.product-directory-section:not([data-catalog-nav]) :is(.product-directory-tree, .catalog-toolbar, .catalog-filter-status) {
+    opacity: 1;
+    transform: none;
+    transition: none;
+}
+
+.product-directory-section:not([data-catalog-nav]) :is(.product-category-toggle, .product-category-close, .catalog-search-form, .catalog-clear-filters) {
+    display: none;
 }
 
 .module-kicker {
@@ -5632,7 +5694,7 @@ p:last-child {
     transform: translateX(50%) translateY(0);
 }
 
-[dir="rtl"] .product-tree button {
+[dir="rtl"] .product-tree [data-product-filter] {
     text-align: right;
 }
 

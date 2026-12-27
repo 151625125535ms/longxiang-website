@@ -16,6 +16,7 @@ const concurrency = Math.max(1, Number(option('--concurrency', '8')) || 8);
 const failures = [];
 const summary = { urls: 0, shell: 0, contentPages: 0, catalogs: 0, details: 0, parameterCatalogs: 0, sensitiveFindings: 0 };
 const contentByLocale = new Map();
+const catalogLinks = new Set();
 const forbidden = [
     { label: 'domestic phone', pattern: /175[\s-]*1335[\s-]*4200/i },
     { label: 'domestic email', pattern: /hnlxdq2003\s*@\s*163\.com/i },
@@ -97,7 +98,21 @@ function inspectCatalog(path, html, parameter) {
     const cards = count(html, /class=["'][^"']*\bproduct-card-v2\b/gi);
     if (cards < 1 || cards > 9) fail(path, 'catalog card count ' + cards);
     const prefix = localeForRequestPath(new URL(path, base).pathname).pathPrefix;
-    if (count(html, new RegExp('href=["\']' + prefix + '/products/[^"\']+', 'gi')) < cards) fail(path, 'crawlable product links missing');
+    const cardLinks = Array.from(html.matchAll(/<a\b[^>]*class=["']product-card-clickarea["'][^>]*>/gi), match => attributes(match[0]).href);
+    const productPrefix = prefix + '/products/';
+    if (cardLinks.length !== cards || cardLinks.some(link => !link || !link.startsWith(productPrefix))) fail(path, '产品卡片缺少本语言链接');
+    if (!parameter) {
+        const index = (html.match(/<details\b[^>]*class=["']catalog-index["'][^>]*>([\s\S]*?)<\/details>/i) || [])[1] || '';
+        for (const match of index.matchAll(/<a\b[^>]*>/gi)) {
+            const href = attributes(match[0]).href;
+            if (!href || !href.startsWith(productPrefix) || catalogLinks.has(href)) fail(path, '产品索引链接缺失、重复或语言错误：' + href);
+            else catalogLinks.add(href);
+        }
+    }
+    for (const match of html.matchAll(/<[^>]+\sdata-(?:catalog-page|product-filter)\b[^>]*>/gi)) {
+        const href = attributes(match[0]).href || '';
+        if (!/^<a\s/i.test(match[0]) || href.split('?')[0] !== prefix + '/products.html') fail(path, '目录导航缺少本语言链接');
+    }
     if (!/class=["'][^"']*\bproduct-tree-group\b/i.test(html)) fail(path, 'taxonomy tree missing');
     if (parameter) {
         const robots = Array.from(html.matchAll(/<meta\b[^>]*>/gi)).map(function (m) { return attributes(m[0]); }).find(function (a) { return String(a.name || '').toLowerCase() === 'robots'; });
@@ -180,6 +195,12 @@ async function runPool(items) {
     summary.urls = urls.length;
     if (urls.length !== expectedCount) fail('/sitemap.xml', 'expected ' + expectedCount + ' URLs, found ' + urls.length);
     await runPool(urls);
+    for (const path of inventory.productPaths) {
+        if (!catalogLinks.has(path)) fail(path, '正式目录缺少产品直链');
+    }
+    for (const path of catalogLinks) {
+        if (!inventory.productPaths.has(path)) fail(path, '目录链接不在已发布产品清单中');
+    }
     const parameterPaths = locales.map(entry => entry.pathPrefix + '/products.html?group=switchgear');
     await runPool(parameterPaths.map(function (path) { return base + path; }));
     const expectedSummary = { contentPages: 4 * locales.length, catalogs: locales.length, details: inventory.productPaths.size, parameterCatalogs: locales.length };

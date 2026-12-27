@@ -31,6 +31,22 @@ assert(!view.image.src.includes('thumbnail'));
 assert(view.fragments.title.includes('Produit principal'));
 assert(view.fragments.specs.includes('Capacité'));
 assert(view.fragments.related.includes('/fr/products/related-product'));
+const series = Array.from({ length: 12 }, (_, i) => ({
+    id: 'item-' + i, group: 'transformer', category: i % 3 ? 'oil' : 'dry'
+}));
+const others = { id: 'other', group: 'switchgear', category: 'oil' };
+const catalog = series.concat(others);
+const incoming = new Set();
+for (const item of series) {
+    const links = presentation.relatedProducts(item, catalog);
+    assert.strictEqual(new Set(links).size, 3);
+    assert(links.every(link => link.id !== item.id && link.group === item.group));
+    assert(links.slice(0, 2).every(link => link.category === item.category));
+    links.forEach(link => incoming.add(link.id));
+}
+assert.deepStrictEqual(incoming, new Set(series.map(item => item.id)));
+assert.deepStrictEqual(presentation.relatedProducts(others, catalog), []);
+assert.deepStrictEqual(presentation.relatedProducts(product, [related]), [related]);
 assert(view.fragments.inquiry.includes('Je demande Produit principal (p-1)'));
 assert(!view.fragments.description.includes('<Product>'));
 

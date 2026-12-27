@@ -129,23 +129,74 @@
         var image = safeAsset(product.cardImage || product.image, locale);
         return '<article class="product-card product-card-v2 fade-in visible show" data-group="' + esc(product.group || '') + '" data-sub-category="' + esc(product.subCategory || '') + '"><a class="product-card-clickarea" href="' + esc(href) + '"><div class="product-card-image">' + (image ? '<img src="' + esc(image) + '" alt="' + esc(name) + '" loading="lazy" decoding="async" width="640" height="420">' : '') + '</div><div class="product-card-body"><h4' + rtl(locale) + '>' + esc(name) + '</h4><p' + rtl(locale) + '>' + esc(desc) + '</p></div></a><div class="product-card-footer"><a href="' + esc(href) + '" class="product-card-action details">' + esc(ui.viewDetails) + '</a><button type="button" class="product-card-action inquiry" data-inquiry-product data-product-id="' + esc(product.id || '') + '" data-product-name="' + esc(name) + '">' + esc(ui.priceInquiry) + '</button></div></article>';
     }
+    function catalogPath(locale, group, sub, search, page) {
+        var params = new URLSearchParams();
+        if (group && (group !== 'transformer' || sub)) params.set('group', group);
+        if (sub) params.set('sub', sub);
+        if (search) params.set('search', search);
+        if (page > 1) params.set('page', page);
+        var query = params.toString();
+        return (locale === 'en' ? '/' : '/' + locale + '/') + 'products.html' + (query ? '?' + query : '');
+    }
     function catalogTree(taxonomy, filter, locale) {
         return taxonomy.map(function (parent) {
-            return '<div class="product-tree-group"><button type="button" class="tree-parent' + (parent.group === filter.group && !filter.sub ? ' active' : '') + '" data-product-filter data-group="' + esc(parent.group) + '">' + esc(localized(parent, 'label', locale)) + '</button>' + (parent.children.length ? '<div class="tree-children">' + parent.children.map(function (child) { return '<button type="button" class="tree-child' + (parent.group === filter.group && child.sub === filter.sub ? ' active' : '') + '" data-product-filter data-group="' + esc(parent.group) + '" data-sub="' + esc(child.sub) + '">' + esc(localized(child, 'label', locale)) + '</button>'; }).join('') + '</div>' : '') + '</div>';
+            function link(item) {
+                var sub = item.sub || '';
+                var active = parent.group === filter.group && sub === filter.sub;
+                return '<a class="tree-' + (sub ? 'child' : 'parent') + (active ? ' active' : '') + '"'
+                    + ' href="' + esc(catalogPath(locale, parent.group, sub, filter.search)) + '"'
+                    + ' data-product-filter data-group="' + esc(parent.group) + '"' + (sub ? ' data-sub="' + esc(sub) + '"' : '')
+                    + (active ? ' aria-current="true"' : '') + '>' + esc(localized(item, 'label', locale)) + '</a>';
+            }
+            return '<div class="product-tree-group">' + link(parent)
+                + (parent.children.length ? '<div class="tree-children">' + parent.children.map(link).join('') + '</div>' : '') + '</div>';
         }).join('');
     }
-    function pagination(total, page) {
+    function pagination(total, filter, locale) {
+        var page = filter.page;
         var count = Math.ceil(total / PAGE_SIZE);
         if (count <= 1) return '';
         var output = [];
-        function button(label, target, disabled, active) { output.push('<button type="button" class="catalog-page-button' + (active ? ' active' : '') + '"' + (disabled ? ' disabled' : '') + ' data-catalog-page="' + target + '">' + esc(label) + '</button>'); }
-        button('<', Math.max(1, page - 1), page === 1, false);
+        function link(label, target) {
+            if (target < 1 || target > count) {
+                output.push('<button type="button" class="catalog-page-button" disabled>' + esc(label) + '</button>');
+            } else if (target === page) {
+                output.push('<span class="catalog-page-button active" aria-current="page">' + esc(label) + '</span>');
+            } else {
+                var href = catalogPath(locale, filter.group, filter.sub, filter.search, target);
+                var direction = target < page ? 'prev' : 'next';
+                var aria = (UI[locale] || UI.en).pageOf(target, count);
+                output.push('<a class="catalog-page-button" href="' + esc(href) + '" data-catalog-page="' + target + '"'
+                    + (label === '<' || label === '>' ? ' rel="' + direction + '"' : '') + ' aria-label="' + esc(aria) + '">' + esc(label) + '</a>');
+            }
+        }
+        link('<', page - 1);
         for (var i = 1; i <= count; i += 1) {
-            if (i === 1 || i === count || Math.abs(i - page) <= 1) button(String(i), i, false, i === page);
+            if (i === 1 || i === count || Math.abs(i - page) <= 1) link(String(i), i);
             else if (i === 2 || i === count - 1) output.push('<span class="catalog-page-ellipsis">...</span>');
         }
-        button('>', Math.min(count, page + 1), page === count, false);
+        link('>', page + 1);
         return output.join('');
+    }
+    function catalogIndex(products, taxonomy, locale) {
+        var groups = new Map(taxonomy.map(function (item) { return [item.group, []]; }));
+        products.forEach(function (product) {
+            var group = product.group || '';
+            if (!groups.has(group)) groups.set(group, []);
+            groups.get(group).push(product);
+        });
+        var sections = [];
+        groups.forEach(function (items, group) {
+            if (!items.length) return;
+            var parent = taxonomyGroup(taxonomy, group);
+            var label = parent ? localized(parent, 'label', locale) : localized(items[0], 'groupLabel', locale) || group;
+            var links = items.map(function (product) {
+                var name = localized(product, 'name', locale) || product.slug || product.id;
+                return '<li><a href="' + esc(productPath(product, locale)) + '">' + esc(name) + '</a></li>';
+            });
+            sections.push('<div>' + (label ? '<h3>' + esc(label) + '</h3>' : '') + '<ul>' + links.join('') + '</ul></div>');
+        });
+        return sections.join('');
     }
     function supportHtml(section, locale) {
         if (!section) return '';
@@ -178,7 +229,13 @@
         var result = {
             contractVersion: 1, kind: 'catalog', key: '', state: filter,
             ui: ui,
-            fragments: { tree: catalogTree(taxonomy, filter, locale), title: esc(label), summary: esc(summary), filterCurrent: esc(current), cards: list.length ? items.map(function (product) { return catalogCard(product, locale); }).join('') : '<div class="empty-state">' + esc(empty) + '</div>', pagination: pagination(list.length, filter.page), support: supportHtml(block.listingSupport, locale), cta: ctaHtml(block.listingCta, locale) },
+            fragments: {
+                tree: catalogTree(taxonomy, filter, locale), title: esc(label), summary: esc(summary), filterCurrent: esc(current),
+                cards: list.length ? items.map(function (product) { return catalogCard(product, locale); }).join('') : '<div class="empty-state">' + esc(empty) + '</div>',
+                pagination: pagination(list.length, filter, locale),
+                index: catalogIndex(products, taxonomy, locale),
+                support: supportHtml(block.listingSupport, locale), cta: ctaHtml(block.listingCta, locale)
+            },
             bootstrap: { v: 1, kind: 'catalog', locale: locale, key: '', state: filter, contentVersion: options.contentVersion || 0 }
         };
         result.key = 'catalog-' + hash({ v: 1, locale: locale, state: result.state, fragments: result.fragments, contentVersion: options.contentVersion || 0 });
@@ -284,8 +341,20 @@
         return (i18n.APPLICATION_ITEMS[key] || []).map(function (item) { return { title: text(item.title.en, locale, item.title.ar), text: text(item.text.en, locale, item.text.ar) }; });
     }
     function relatedProducts(current, products) {
-        var id = String(current.id || ''), category = current.category || '', group = current.group || '';
-        return (products || []).filter(function (product) { return product && String(product.id || '') !== id && (product.category === category || product.group === group); }).sort(function (a, b) { return (a.category === category ? 0 : 1) - (b.category === category ? 0 : 1); }).slice(0, 3);
+        var id = String(current.id || current.slug);
+        var category = current.subCategory || current.category;
+        var group = current.group;
+        function sameCategory(item) {
+            return category && (item.subCategory || item.category) === category;
+        }
+        var peers = (products || []).filter(function (item) {
+            return item && (group ? item.group === group : sameCategory(item));
+        });
+        // 按目录顺序从当前款的下一款开始，优先同类，同时给组内的相邻产品保留一个入口。
+        var offset = peers.findIndex(function (item) { return String(item.id || item.slug) === id; });
+        var ordered = offset < 0 ? peers : peers.slice(offset + 1).concat(peers.slice(0, offset));
+        var related = ordered.filter(sameCategory).slice(0, 2);
+        return related.concat(ordered.filter(function (item) { return !related.includes(item); })).slice(0, 3);
     }
     function inquiryField(field, locale) {
         var id = 'detail-' + String(field.name || '').replace(/([A-Z])/g, '-$1').toLowerCase();

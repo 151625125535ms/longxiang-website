@@ -95,6 +95,7 @@ function renderProductListHtml(html, options) {
     rendered = rendered.replace(/(<div\b[^>]*class=["'][^"']*\bcatalog-filter-status\b[^"']*["'][^>]*)\s+hidden(?:=(?:"[^"]*"|'[^']*'|[^\s>]+))?/i, '$1');
     rendered = replaceByAttribute(rendered, 'id', 'products-container', view.fragments.cards);
     rendered = replaceByAttribute(rendered, 'class', 'catalog-pagination', view.fragments.pagination);
+    rendered = replaceByAttribute(rendered, 'class', 'catalog-index-groups', view.fragments.index);
     rendered = replaceByAttribute(rendered, 'data-product-listing-support', null, view.fragments.support);
     rendered = replaceByAttribute(rendered, 'data-product-listing-cta', null, view.fragments.cta);
     rendered = rendered.replace(/(<input\b[^>]*id=["']catalog-search["'][^>]*)(>)/i, function (_, tag, close) { return setAttribute(tag + close, 'value', view.state.search); });
